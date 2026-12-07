@@ -99,6 +99,18 @@ jobs:
       - name: Real native transport configuration regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-transport
+      - name: Native partial socket-write regression (Linux)
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.4' }}
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          cc -std=gnu11 -Wall -Wextra -Werror -fPIC -shared diagnostics/native-write/short-write.c -o "$fixture/short-write.so" -ldl
+          for operation in acquire renew release held; do
+            log="$fixture/$operation.log"
+            : > "$log"
+            LOCK_SHORT_WRITE_ARM=0 LOCK_SHORT_WRITE_LOG="$log" LD_PRELOAD="$fixture/short-write.so" php diagnostics/native-write/worker.php "$operation"
+          done
       - name: Measure PHP line coverage across real-server and portable tests
         if: ${{ !cancelled() && steps.redis.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.4' }}
         run: |
