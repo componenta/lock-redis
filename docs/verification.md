@@ -50,3 +50,9 @@ This is evidence for the tested revisions and environments, not every Redis 7.x/
 ## Lost-response regression suite
 
 The new real-server network suite uses a disposable loopback RESP2 proxy and dedicated phpredis clients. It drops a response only after receiving the actual Redis integer success reply, separately for acquire, renew, release and held. An independent connection checks committed effects; the proxy remains open for detecting replay. The suite also checks terminal indeterminate handles and rejection of further dispatch by the failed transport. It is included in each CI matrix job. Results must be taken from the run for the implementing revision, not inferred from the previous successful matrix.
+
+### Observed real-server result — 2026-12-07
+
+The [completed CI rerun](https://github.com/componenta/lock-redis/actions/runs/47849367488) at commit `72bf94a0039cdbe4327817f512949477264f32c7` succeeded in all six jobs. Each job passed the four lost-response regressions; the logs contain the four distinct PASS messages for acquire, renew, release and held. Total: 24/24 real-server lost-response scenarios, no command replay observed. The server versions were Redis 7.0.15, 7.4.12 and 8.4.9, with PHP 8.4/8.5 as in the previous matrix. Each job also passed 12 Pest tests with 114 assertions, maximum-level PHPStan, the portable and fork checks, 600 protected increments by six concurrent clients, and both real ACL groups. No production source changed in the lost-response test commit.
+
+This supersedes the earlier lack of evidence for native connection loss after a confirmed operation. The scenario is deliberately a dropped complete successful reply, not a proof for every partial write, arbitrary partition, server crash, or timeout. Coverage/mutation metrics, persistence/restart recovery, Windows and other phpredis versions remain unverified. No stable release or expanded failover/fencing contract is claimed.

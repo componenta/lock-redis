@@ -2,7 +2,7 @@
 
 Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport uses phpredis 6.x; custom synchronous transports can implement `RedisScriptExecutorInterface`.
 
-**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47846923198) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
+**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47849367488) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
 ## Usage
 
@@ -82,3 +82,5 @@ LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis-networ
 ```
 
 The real-server suite uses a random namespace, no `FLUSHDB`, and independent connections and worker processes. The separate ACL integration creates a random temporary restricted user and checks that denied acquisition creates no physical lease key and denied renewal preserves the absolute key expiry; it requires administrative ACL commands on the disposable server and removes only its own test user and key. See [verification](docs/verification.md) for what was actually executed and what remains unverified.
+
+The lost-response suite additionally uses Python 3 for a disposable loopback RESP2 proxy. It forwards each selected EVAL to Redis and discards its reply only after the actual success response. The [verified CI rerun](https://github.com/componenta/lock-redis/actions/runs/47849367488) passed all four operations in all six configurations (24 scenarios), with no replay observed and the resulting Redis state checked through an independent connection. These tests cover connection loss after a confirmed server operation, not arbitrary network partitions, timeouts, failover or restart recovery.
