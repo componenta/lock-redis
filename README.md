@@ -33,7 +33,7 @@ if ($lease !== null) {
 }
 ```
 
-The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure finite positive connection and read timeouts and zero command retries; the included executor checks atomic mode, connection status, timeouts and retry configuration before dispatch. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
+The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure connection and read timeouts in the finite range 0.001–2,147,482 seconds and zero command retries. The included executor rejects disconnected clients, non-atomic modes and nonzero retry configuration before consulting phpredis getters that may open a connection. It repeats validation before dispatch. The timeout bounds avoid truncation to zero and PHP's signed millisecond poll overflow; actual timing remains platform-dependent. Exclusive use and nonpersistent construction remain caller responsibilities. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
 
 ## Contract
 
@@ -67,6 +67,7 @@ A native runner needs no vendor directory; point it at the actual core source:
 COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/run.php
 COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/fork.php
 python3 tools/run-lua-model.py # system Lua 5.4 shared library, not Redis
+COMPONENTA_LOCK_SRC=/path/to/lock/src php -n tests/transport-model.php # isolated driver double
 ```
 
 Real integration tests require phpredis 6.x and a disposable local Redis instance. For example, start a dedicated container on loopback (never use a production instance):

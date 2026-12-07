@@ -14,6 +14,11 @@ use Throwable;
 /** A dedicated, caller-configured phpredis connection; no retries or redirects. */
 final class PhpRedisExecutor implements RedisScriptExecutorInterface
 {
+    // PHP's poll timeout conversion uses signed 32-bit milliseconds and
+    // truncates fractional milliseconds; phpredis first truncates to microseconds.
+    private const float MIN_TIMEOUT_SECONDS = 0.001;
+    private const float MAX_TIMEOUT_SECONDS = 2_147_482.0;
+
     private readonly int $pid;
     private bool $busy = false;
     private bool $failed = false;
@@ -25,14 +30,15 @@ final class PhpRedisExecutor implements RedisScriptExecutorInterface
             throw new LockException('Cannot identify the current process.');
         }
         $this->pid = $pid;
-        $this->assertReady();
+        $this->validateClient();
     }
 
     public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
     {
-        $this->assertReady();
+        $this->assertAvailable();
         $this->busy = true;
         try {
+            $this->validateClient();
             // rawCommand bypasses client key-prefix and serialization transformations.
             // Do not retry even if the driver reports an apparent server error.
             try {
@@ -52,25 +58,39 @@ final class PhpRedisExecutor implements RedisScriptExecutorInterface
         }
     }
 
-    private function assertReady(): void
+    private function assertAvailable(): void
     {
         if (getmypid() !== $this->pid || $this->busy || $this->failed) {
             throw new LockException('Redis connection is inherited, busy or unusable.');
         }
+    }
+
+    private function validateClient(): void
+    {
         try {
-            $timeout = $this->client->getTimeout();
-            $readTimeout = $this->client->getReadTimeout();
+            // phpredis timeout getters can open a disconnected socket. Reject
+            // disconnected clients and unsafe modes/retries before calling them.
             if (!$this->client->isConnected() || $this->client->getMode() !== Redis::ATOMIC
-                || $this->client->getOption(Redis::OPT_MAX_RETRIES) !== 0
-                || $timeout === false || !is_finite($timeout) || $timeout <= 0
-                || !is_finite($readTimeout) || $readTimeout <= 0) {
-                throw new LockException('Use a connected, atomic phpredis client with zero retries and positive finite timeouts.');
+                || $this->client->getOption(Redis::OPT_MAX_RETRIES) !== 0) {
+                throw new LockException('Use a connected, atomic phpredis client with zero retries.');
+            }
+            if (!self::validTimeout($this->client->getTimeout()) || !self::validTimeout($this->client->getReadTimeout())) {
+                throw new LockException('Redis timeouts must be finite and between 0.001 and 2147482 seconds.');
+            }
+            if (getmypid() !== $this->pid || !$this->client->isConnected()) {
+                throw new LockException('Redis connection or process changed during validation.');
             }
         } catch (LockException $error) {
             throw $error;
         } catch (Throwable $error) {
             throw new LockException('Cannot validate phpredis connection.', previous: $error);
         }
+    }
+
+    private static function validTimeout(float|false $seconds): bool
+    {
+        return $seconds !== false && is_finite($seconds)
+            && $seconds >= self::MIN_TIMEOUT_SECONDS && $seconds <= self::MAX_TIMEOUT_SECONDS;
     }
 
     public function __clone(): void
