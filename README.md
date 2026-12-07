@@ -1,0 +1,80 @@
+# Componenta Lock — Redis adapter
+
+Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport uses phpredis 6.x; custom synchronous transports can implement `RedisScriptExecutorInterface`.
+
+**Development preview, not production-certified.** Real Redis and phpredis have not been executed in the initial verification environment. [Русский обзор](README.ru.md).
+
+## Usage
+
+```php
+use Componenta\Lock\LockMode;
+use Componenta\Lock\LockWaiter;
+use Componenta\Lock\Redis\RedisLeaseManager;
+use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+
+// Dedicated nonpersistent connection to the sole authoritative primary.
+$redis = new Redis();
+if (!$redis->connect('127.0.0.1', 6379, 1.0, null, 0, 1.0)
+    || !$redis->setOption(Redis::OPT_MAX_RETRIES, 0)) {
+    throw new RuntimeException('Cannot configure Redis');
+}
+$manager = new RedisLeaseManager(new PhpRedisExecutor($redis), 'orders');
+$lease = (new LockWaiter())->acquireLeaseWithin(
+    $manager, 'order:42', ttlMilliseconds: 5_000, waitMilliseconds: 200,
+    mode: LockMode::Exclusive,
+);
+if ($lease !== null) {
+    try {
+        // Use the protected resource with the application's own safety checks.
+        // Renew explicitly when needed; no background renewal is supplied.
+    } finally {
+        $lease->release();
+    }
+}
+```
+
+The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure finite positive connection and read timeouts and zero command retries; the included executor checks atomic mode, connection status, timeouts and retry configuration before dispatch. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
+
+## Contract
+
+- Both shared and exclusive modes are supported. Independent clients using the same primary, database and namespace coordinate on exact keys. Multiple shared owners coexist; an exclusive owner is alone. A lease is not reentrant and cannot be upgraded.
+- Keys contain 1–512 exact bytes without ASCII control characters. The physical key is `componenta:lock:v1:<namespace>:<hex-key>`, where the namespace consists of 1–64 ASCII letters, digits, dots, underscores or hyphens. Encoding is injective for accepted keys; it is not confidentiality. Do not use secrets as keys.
+- TTL is a positive integer in **1–604,800,000 ms (7 days)**. Each lease has a random 256-bit owner identity, not a fencing token. At most 1,024 concurrent shared owners per key. Capacity raises `CapacityException`; `null` means confirmed contention only.
+- Acquisition, inspection, renewal and conditional release execute as single-key Lua transitions. Redis `TIME` supplies the clock. Each member's absolute expiry is a millisecond integer; expiry is inclusive, renewal replaces the TTL from the server-side renewal instant, and expired owners cannot renew or release successors. Server-side clock quantization is one millisecond. A response can arrive after the lease expires: `isHeld()` is a snapshot, not proof of future validity.
+- Each sorted set represents one logical key; expired members are pruned on acquisition and the whole key expires at the latest stored deadline after acquisition/renewal. Removing the last member removes the key. An early release need not shorten the remaining key TTL. Per-key size bounds pruning work. A live duplicate owner identity is rejected as indeterminate, not reported as contention. Identity uniqueness is probabilistic; transparent command replay is unsupported.
+- `release()` returns true only for confirmed release of this acquisition. Confirmed ownership loss is terminal locally. A handle cannot be cloned, serialized or used after fork. Dropping it does not send network I/O; the TTL is the fallback.
+- If a requested mutation definitely did not apply, throw `LockException` (including capacity/invalid-state errors as appropriate). Network failure or unexpected replies after a possible mutation raise `IndeterminateLockException`. Redis scripts execute atomically relative to other clients but do not roll back earlier writes on a runtime error; errors after possible writes are therefore indeterminate. An uncertain acquisition can leave an orphan lease. An uncertain renewal/release permanently invalidates that handle for further operations; do not continue protected work. Read errors do not establish ownership loss. Never retry an uncertain mutation automatically.
+
+## Required deployment model
+
+Use one authoritative, non-evicting Redis primary for the entire coordination domain. Reserve the keyspace exclusively for this adapter; no other writes, TTL changes, eviction, flush, reset, restore or key migration while leases may remain live. Use a stable server wall clock (no discontinuous steps or rollback); client clock is not the lease authority. Redis crashes/restarts and failover must not expose a primary that has lost live grants while old clients can still act. If that cannot be guaranteed, stop protected work and coordinate a safe restart before allowing new acquisitions. Redis asynchronous replication, automatic failover, Cluster, Sentinel, Redlock and fencing are **not supported** by this adapter. Redis-only leases are insufficient to prevent a delayed or paused owner from modifying an independent protected resource. Use atomic resource-side conditions or a separately durable fencing authority when stale effects are unacceptable. `LockManagerInterface` (nonexpiring locks) and `FencedLeaseManagerInterface` are deliberately not implemented. See [the Redis locking safety discussion](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/) and [expiration semantics](https://redis.io/docs/latest/commands/expire/).
+
+## Installation and verification
+
+The production manifest targets the compatible future stable `componenta/lock:^1.0` release. For development, generate a root-only manifest pinned to the reviewed core commit:
+
+```sh
+php tools/development.php
+COMPOSER=composer.dev.json composer install
+COMPOSER=composer.dev.json composer test
+COMPOSER=composer.dev.json composer test:pest
+COMPOSER=composer.dev.json composer analyse
+```
+
+A native runner needs no vendor directory; point it at the actual core source:
+
+```sh
+COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/run.php
+COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/fork.php
+python3 tools/run-lua-model.py # system Lua 5.4 shared library, not Redis
+```
+
+Real integration tests require phpredis 6.x and a disposable local Redis instance. For example, start a dedicated container on loopback (never use a production instance):
+
+```sh
+docker run --rm -p 127.0.0.1:16379:6379 redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
+# In a separate shell, after the test instance is ready:
+LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis
+```
+
+The real-server suite uses a random namespace, no `FLUSHDB`, and independent connections and worker processes. See [verification](docs/verification.md) for what was actually executed and what remains unverified.
