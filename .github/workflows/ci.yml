@@ -1,0 +1,76 @@
+name: Redis lease verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+        redis: ['7.0', '7.4', '8.4']
+    env:
+      LOCK_REDIS_TEST_PORT: '16379'
+      COMPOSER: composer.dev.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: redis, pcntl, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Validate manifest and install reviewed dependencies
+        run: |
+          set -euo pipefail
+          COMPOSER=composer.json composer validate --strict
+          php tools/development.php
+          composer install --no-interaction --prefer-dist
+          php -v
+          php --ri redis
+          composer show componenta/lock
+      - name: Portable PHP contracts, fork isolation and static analysis
+        run: |
+          set -euo pipefail
+          composer test
+          composer test:pest -- --fail-on-empty-test-suite
+          php tests/fork.php
+          composer analyse
+      - name: Isolated transport double
+        if: matrix.php == '8.4' && matrix.redis == '7.0'
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/lock-transport-model"
+          mkdir -p "$fixture"
+          cp -R src tests resources "$fixture/"
+          COMPONENTA_LOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/lock/src" php -n "$fixture/tests/transport-model.php"
+      - name: Lua command model
+        if: matrix.php == '8.4' && matrix.redis == '7.0'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends liblua5.4-0
+          python3 tools/run-lua-model.py
+      - name: Start isolated Redis primary
+        run: |
+          set -euo pipefail
+          docker run --detach --name lock-redis-ci \
+            --publish "127.0.0.1:${LOCK_REDIS_TEST_PORT}:6379" \
+            redis:${{ matrix.redis }} redis-server \
+            --save '' --appendonly no --maxmemory-policy noeviction
+          for attempt in $(seq 1 30); do
+            if docker exec lock-redis-ci redis-cli ping | grep -qx PONG; then break; fi
+            sleep 1
+          done
+          docker exec lock-redis-ci redis-cli ping | grep -qx PONG
+          docker exec lock-redis-ci redis-server --version
+      - name: Real Redis contracts, concurrency and ACL
+        run: |
+          set -euo pipefail
+          composer test:redis
+          composer test:redis-acl
+      - name: Remove isolated Redis instance
+        if: always()
+        run: docker rm -fv lock-redis-ci || true
