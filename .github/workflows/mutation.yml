@@ -1,0 +1,40 @@
+name: Mutation diagnostics
+on:
+  push:
+    paths: ['src/**', 'resources/**', 'tests/**', 'tools/**', 'composer.json', 'infection.json5.dist', '.github/workflows/mutation.yml']
+  pull_request:
+    paths: ['src/**', 'resources/**', 'tests/**', 'tools/**', 'composer.json', 'infection.json5.dist', '.github/workflows/mutation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      COMPOSER: composer.dev.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: redis, pcntl, mbstring
+          tools: composer:v2
+          coverage: xdebug
+      - name: Install disposable Redis and Lua model runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends redis-server liblua5.4-0
+          redis-server --version
+      - name: Install reviewed dependencies
+        run: |
+          php tools/development.php
+          composer install --no-interaction --prefer-dist
+      - name: Generate and evaluate physical mutants
+        run: python3 tools/mutation-audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-diagnostics
+          path: .mutation/
+          include-hidden-files: true

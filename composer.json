@@ -10,6 +10,7 @@
     },
     "require-dev": {
         "ext-redis": "^6.0",
+        "infection/infection": "^0.35.14",
         "pestphp/pest": "^4.0",
         "phpstan/phpstan": "^2.1"
     },
@@ -24,6 +25,7 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": {
+            "infection/extension-installer": true,
             "pestphp/pest-plugin": true
         }
     },
@@ -35,6 +37,7 @@
         "test:redis-network": "@php tests/redis-network.php",
         "test:redis-recovery": "@php tests/redis-recovery.php",
         "test:redis-transport": "@php tests/redis-transport.php",
+        "test:mutation-audit": "python3 tools/mutation-audit.py",
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
     },
     "extra": {

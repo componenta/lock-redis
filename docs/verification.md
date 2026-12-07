@@ -84,3 +84,7 @@ The [final CI run](https://github.com/componenta/lock-redis/actions/runs/4786325
 | Transport/PhpRedisExecutor.php | 39/42 | 30, 85, 86 |
 
 This measurement includes the portable, fork, real Redis, ACL, network fault and native transport test suites. It does not measure Lua, branch coverage or mutation score. The nine remaining lines cover exceptional platform, file, randomness, process-change and native driver-validation failure paths. A dedicated high-load benchmark, partial socket-write and prolonged partition tests, Windows and mutation testing remain outside this verification run. No stable release or broader distributed failure guarantees are claimed.
+
+## Mutation diagnostics
+
+The new mutation workflow uses Infection's default PHP AST profile (including uncovered lines), then physically copies the source and the actual existing contract/diagnostic suites into an isolated fixture for each mutation. Surviving mutations reach a freshly started loopback Redis server. A separate set of named Lua faults exercises exclusion, expiry, capacity, stale ownership, permission preflight and compensation. Only detected contract violations count as kills; invalid source, execution errors and timeouts remain in the denominator. The targeted Lua score is not exhaustive Lua mutation coverage. The workflow retains every generated record and the results for review. No score or passing run is claimed until execution completes.

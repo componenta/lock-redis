@@ -1,0 +1,9 @@
+{
+    "source": {"directories": ["src"]},
+    "timeout": 10,
+    "threads": 4,
+    "phpUnit": {"configDir": "tests/Mutation"},
+    "mutators": {"@default": true},
+    "logs": {"json": ".mutation/generated.json"},
+    "timeoutsAsEscaped": true
+}
