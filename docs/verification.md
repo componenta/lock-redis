@@ -157,3 +157,17 @@ All supported minor-version jobs in the [historical driver run](https://github.c
 The existing request-truncation proxy models incomplete delivery but cannot force the native writer to receive a short send return. The new Linux-only test fixture interposes libc send solely in isolated CLI test processes and only for the chosen random namespace on an explicit IPv4 loopback test endpoint. It delivers all but three bytes of the actual EVAL frame, returns that positive short count and then injects EPIPE on the remaining write. It records counts, not payloads. A missing fault, replay, or unexpected event fails the test. Each of the four operations uses a fresh process, and an independent connection checks that the original server state was unchanged. Mutation classification, handle terminal state and rejection of subsequent dispatch are asserted at the existing public boundaries. No production transport code is changed.
 
 The local smoke test built the interposer with GCC warnings-as-errors and used PHP 8.4.24's real TCP stream writer: send reported 80 of 83 bytes, the subsequent three-byte send received EPIPE, PHP fwrite returned 80, and the receiving socket observed precisely the 80-byte prefix. The PHP integration worker passed lint. This smoke test is not phpredis or real Redis evidence. The selected CI job on PHP 8.4 / Redis 7.4 must confirm the complete native driver path. This is a deterministic fault-injection test of a short write followed by EPIPE, not a proof of all kernel, TLS, or Windows socket failure modes.
+
+
+### Observed native short-write result
+
+The [completed CI run](https://github.com/componenta/lock-redis/actions/runs/47891774868) at commit `7ee9b6df1f95e4370c8c88dec28e1b81d5642eb2` passed all six configurations. The selected Linux job used PHP 8.4.28, phpredis 6.3.0 and Redis 7.4.12. All four fresh native test processes recorded a positive short send followed by an injected EPIPE, and independently confirmed the server state was unchanged:
+
+| Operation | Requested bytes | Delivered bytes | Result |
+| --- | ---: | ---: | --- |
+| acquire | 4432 | 4429 | PASS |
+| renew | 4431 | 4428 | PASS |
+| release | 4428 | 4425 | PASS |
+| held | 4425 | 4422 | PASS |
+
+No replay or later dispatch by the failed transport was observed. Mutating operations reported an indeterminate outcome; held reported a failed inspection. The full compatibility matrix, PHPStan MAX, Pest (16 tests, 135 assertions), AOF regression and coverage (150/161 executable PHP lines, 93.17%) remained successful. The production files are unchanged from the previously mutation-tested revision. The test deliberately interposes the send return in isolated Linux CLI processes; it does not claim exhaustive testing of native kernel failures, TLS writes, Windows or arbitrary network partitions.
