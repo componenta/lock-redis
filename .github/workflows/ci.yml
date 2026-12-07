@@ -23,6 +23,7 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Validate manifest and install reviewed dependencies
+        id: dependencies
         run: |
           set -euo pipefail
           COMPOSER=composer.json composer validate --strict
@@ -31,15 +32,20 @@ jobs:
           php -v
           php --ri redis
           composer show componenta/lock
-      - name: Portable PHP contracts, fork isolation and static analysis
+      - name: Portable PHP contracts and fork isolation
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: |
           set -euo pipefail
           composer test
-          composer test:pest -- --fail-on-empty-test-suite
           php tests/fork.php
-          composer analyse
+      - name: Pest contracts
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: composer test:pest -- --fail-on-empty-test-suite
+      - name: Static analysis
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: composer analyse
       - name: Isolated transport double
-        if: matrix.php == '8.4' && matrix.redis == '7.0'
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.0' }}
         run: |
           set -euo pipefail
           fixture="$RUNNER_TEMP/lock-transport-model"
@@ -47,13 +53,15 @@ jobs:
           cp -R src tests resources "$fixture/"
           COMPONENTA_LOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/lock/src" php -n "$fixture/tests/transport-model.php"
       - name: Lua command model
-        if: matrix.php == '8.4' && matrix.redis == '7.0'
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.0' }}
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends liblua5.4-0
           python3 tools/run-lua-model.py
       - name: Start isolated Redis primary
+        id: redis
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: |
           set -euo pipefail
           docker run --detach --name lock-redis-ci \
@@ -66,11 +74,12 @@ jobs:
           done
           docker exec lock-redis-ci redis-cli ping | grep -qx PONG
           docker exec lock-redis-ci redis-server --version
-      - name: Real Redis contracts, concurrency and ACL
-        run: |
-          set -euo pipefail
-          composer test:redis
-          composer test:redis-acl
+      - name: Real Redis contracts and concurrency
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: composer test:redis
+      - name: Real Redis ACL regressions
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: composer test:redis-acl
       - name: Remove isolated Redis instance
         if: always()
         run: docker rm -fv lock-redis-ci || true
