@@ -83,6 +83,9 @@ jobs:
       - name: Real Redis lost-response regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-network
+      - name: Real native transport configuration regressions
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: composer test:redis-transport
       - name: Measure PHP line coverage across real-server and portable tests
         if: ${{ !cancelled() && steps.redis.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.4' }}
         run: |
@@ -98,6 +101,7 @@ jobs:
           php tests/redis-integration.php
           php tests/redis-acl.php
           php tests/redis-network.php
+          php tests/redis-transport.php
           python3 tools/merge-coverage.py "$LOCK_COVERAGE_DIRECTORY"
       - name: AOF crash and restart regression
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' }}

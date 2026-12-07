@@ -154,4 +154,5 @@ return [
         $same(true, $lease->isHeld());
     },
     ...require __DIR__ . '/permission-contract.php',
+    ...require __DIR__ . '/ownership-contract.php',
 ];

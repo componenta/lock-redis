@@ -34,6 +34,7 @@
         "test:redis-acl": "@php tests/redis-acl.php",
         "test:redis-network": "@php tests/redis-network.php",
         "test:redis-recovery": "@php tests/redis-recovery.php",
+        "test:redis-transport": "@php tests/redis-transport.php",
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
     },
     "extra": {
