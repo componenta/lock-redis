@@ -107,6 +107,8 @@ jobs:
           php tests/redis-integration.php
           php tests/redis-acl.php
           php tests/redis-network.php
+          php tests/redis-network.php partial-close
+          php tests/redis-network.php partial-timeout
           php tests/redis-transport.php
           python3 tools/merge-coverage.py "$LOCK_COVERAGE_DIRECTORY"
       - name: AOF crash and restart regression

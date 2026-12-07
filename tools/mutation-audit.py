@@ -149,7 +149,7 @@ def suite(work, language, baseline=False):
         tests += [
             ("portable", [PHP, "tests/run.php"], lambda s: SUMMARY.findall(s) == [(EXPECTED, "0")]),
             ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == 6),
-            ("transport-model", [PHP, "-n", "tests/transport-model.php"], lambda s: s.count("PASS ") == 8),
+            ("transport-model", [PHP, "-n", "tests/transport-model.php"], lambda s: s.count("PASS ") == 10),
         ]
     if language == "lua" or baseline:
         tests.append(("lua-model", ["python3", "tools/run-lua-model.py"],

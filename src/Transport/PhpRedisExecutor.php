@@ -39,12 +39,24 @@ final class PhpRedisExecutor implements RedisScriptExecutorInterface
         $this->busy = true;
         try {
             $this->validateClient();
+            // phpredis may parse a partial RESP integer line on EOF or timeout.
+            // Its consumed-byte counters distinguish a complete canonical integer
+            // reply from a truncated line without changing the script protocol.
+            try {
+                $receivedBefore = $this->receivedBytes();
+            } catch (Throwable $error) {
+                throw new LockException('Cannot establish Redis response framing baseline.', previous: $error);
+            }
             // rawCommand bypasses client key-prefix and serialization transformations.
             // Do not retry even if the driver reports an apparent server error.
             try {
                 $reply = $this->client->rawCommand('EVAL', $script, '1', $key, ...$arguments);
                 if (getmypid() !== $this->pid || !is_int($reply)) {
                     throw new LockException('Unexpected Redis script response.');
+                }
+                $receivedAfter = $this->receivedBytes();
+                if ($receivedAfter < $receivedBefore || $receivedAfter - $receivedBefore !== strlen((string) $reply) + 3) {
+                    throw new LockException('Incomplete Redis integer response.');
                 }
                 return $reply;
             } catch (Throwable $error) {
@@ -56,6 +68,15 @@ final class PhpRedisExecutor implements RedisScriptExecutorInterface
         } finally {
             $this->busy = false;
         }
+    }
+
+    private function receivedBytes(): int
+    {
+        $received = $this->client->getTransferredBytes()[1] ?? null;
+        if (!is_int($received) || $received < 0) {
+            throw new LockException('Invalid Redis received-byte counter.');
+        }
+        return $received;
     }
 
     private function assertAvailable(): void

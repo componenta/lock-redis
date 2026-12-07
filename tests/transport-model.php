@@ -26,6 +26,9 @@ class Redis
     public int $getterCalls = 0;
     public int $commandCalls = 0;
     public mixed $reply = 1;
+    public int $received = 0;
+    public ?int $replyBytes = null;
+    public ?Closure $onBytes = null;
 
     public function isConnected(): bool { return $this->connected; }
     public function getMode(): int { return $this->mode; }
@@ -39,10 +42,16 @@ class Redis
         return $this->timeout;
     }
     public function getReadTimeout(): float { ++$this->getterCalls; return $this->readTimeout; }
+    public function getTransferredBytes(): array
+    {
+        if ($this->onBytes !== null) { ($this->onBytes)(); }
+        return [0, $this->received];
+    }
     public function rawCommand(string $command, mixed ...$arguments): mixed
     {
         ++$this->commandCalls;
         if ($this->reply instanceof Throwable) { throw $this->reply; }
+        $this->received += $this->replyBytes ?? (is_int($this->reply) ? strlen((string) $this->reply) + 3 : 0);
         return $this->reply;
     }
 }
@@ -157,6 +166,50 @@ try {
     $client->onTimeout = null;
     check($executor->execute('return 1', 'key', [], true) === 1, 'Validation failure stuck the execution guard.');
     echo "PASS driver validation errors preserve classification and cause\n";
+
+    foreach ([false, true] as $mutating) {
+        foreach ([2, 3, 5] as $length) {
+            $client = new Redis();
+            $client->replyBytes = $length;
+            $executor = new PhpRedisExecutor($client);
+            try {
+                $executor->execute('return 1', 'key', [], $mutating);
+                throw new RuntimeException('Incomplete or unexpected integer frame was accepted.');
+            } catch (LockException $error) {
+                check($error::class === ($mutating ? IndeterminateLockException::class : LockException::class),
+                    'Wrong incomplete-frame classification.');
+            }
+            rejection(static fn () => $executor->execute('return 1', 'key', [], true));
+            check($client->commandCalls === 1, 'Invalid frame permitted another dispatch.');
+        }
+    }
+    $client = new Redis();
+    $client->received = 100;
+    $executor = new PhpRedisExecutor($client);
+    foreach ([0, 1, 5, -12, 123] as $reply) {
+        $client->reply = $reply;
+        check($executor->execute('return 1', 'key', [], false) === $reply, 'Complete integer frame rejected.');
+    }
+    echo "PASS complete RESP integer framing is required for every confirmed result\n";
+
+    $client = new Redis();
+    $executor = new PhpRedisExecutor($client);
+    $client->received = -1;
+    rejection(static fn () => $executor->execute('return 1', 'key', [], true));
+    check($client->commandCalls === 0, 'Invalid pre-dispatch byte counter reached Redis.');
+    $client->received = 100;
+    $calls = 0;
+    $client->onBytes = static function () use (&$calls, $client): void {
+        if (++$calls === 2) { $client->received = 1; }
+    };
+    try {
+        $executor->execute('return 1', 'key', [], true);
+        throw new RuntimeException('Counter reset after dispatch accepted.');
+    } catch (IndeterminateLockException) {
+    }
+    rejection(static fn () => $executor->execute('return 1', 'key', [], true));
+    check($client->commandCalls === 1, 'Counter failure allowed replay.');
+    echo "PASS invalid pre-dispatch counters and post-dispatch counter reset are distinguished\n";
 } catch (Throwable $error) {
     fwrite(STDERR, "FAIL transport-model contract: $error\n");
     exit(1);
