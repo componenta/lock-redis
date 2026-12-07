@@ -2,7 +2,7 @@
 
 Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport uses phpredis 6.x; custom synchronous transports can implement `RedisScriptExecutorInterface`.
 
-**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47849367488) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
+**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47869442301) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
 ## Usage
 
@@ -86,3 +86,7 @@ The real-server suite uses a random namespace, no `FLUSHDB`, and independent con
 The lost-response suite additionally uses Python 3 for a disposable loopback RESP2 proxy. It forwards each selected EVAL to Redis and discards its reply only after the actual success response. The [verified CI rerun](https://github.com/componenta/lock-redis/actions/runs/47849367488) passed all four operations in all six configurations (24 scenarios), with no replay observed and the resulting Redis state checked through an independent connection. These tests cover connection loss after a confirmed server operation, not arbitrary network partitions, timeouts, failover or restart recovery.
 
 The CI AOF recovery regression uses a separate disposable instance with `appendonly yes` and `appendfsync always`, kills and restarts the same container, and checks server run identity, preserved absolute expiries, shared-owner pruning and non-resurrection of expired/released grants. This is a process-crash test with an intact AOF, not a guarantee of persistence under power loss, storage failure, truncation or promotion of a replica. No old connection or lease handle is reused across the restart.
+
+## Mutation and load diagnostics
+
+The [mutation audit](https://github.com/componenta/lock-redis/actions/runs/47869442311) detected 187/193 generated PHP AST mutants (96.89% strict score) and all 20 targeted Lua faults, with no unclassified errors or timeouts. All six surviving PHP mutants remain in the denominator. The targeted Lua set is not exhaustive mutation coverage. The separate [load diagnostic](https://github.com/componenta/lock-redis/actions/runs/47868648502) measured 60,000 successful loopback lease operations and validated 6,400 mixed-mode critical sections with 16 clients. Reproduce in a disposable local environment using the development Composer root and `composer test:mutation-audit` (requires Xdebug, Redis server executable and Lua 5.4) or `LOCK_REDIS_TEST_PORT=16379 php benchmarks/latency.php` and `php benchmarks/stress.php` with the same test port. The latest full integration matrix reports 16 Pest tests, 135 assertions and 142/150 PHP lines (94.67%) in its coverage job. See the verification record for actual configurations, latency results and limitations.

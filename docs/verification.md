@@ -90,3 +90,29 @@ This measurement includes the portable, fork, real Redis, ACL, network fault and
 The new mutation workflow uses Infection's default PHP AST profile (including uncovered lines), then physically copies the source and the actual existing contract/diagnostic suites into an isolated fixture for each mutation. Surviving mutations reach a freshly started loopback Redis server. A separate set of named Lua faults exercises exclusion, expiry, capacity, stale ownership, permission preflight and compensation. Only detected contract violations count as kills; invalid source, execution errors and timeouts remain in the denominator. The targeted Lua score is not exhaustive Lua mutation coverage. The workflow retains every generated record and the results for review. No score or passing run is claimed until execution completes.
 
 The first mutation run (47868199890) generated 193 PHP AST mutants and 20 targeted Lua faults. Strict initial counts were PHP 143 killed / 18 survived / 32 unclassified execution errors; Lua 16 killed / 4 unclassified errors. The transport model originally allowed unexpected exceptions to escape without a named failed contract; the Lua model also lacked an infinite-score upper bound. These are test harness gaps, not evidence that an unclassified error was a kill. The follow-up tests explicitly assert accepted 1 ms TTL, zero TTL on inspection/release, inherited terminal handle behavior, precise fork outcomes, transport reentry, post-validation disconnection, false timeouts and preserved error causes. Unexpected exceptions inside the controlled transport or Lua behavior scenarios now fail their named contract; startup/fixture failures remain separate. No generated PHP mutant or targeted Lua fault is removed from the denominator.
+
+
+### Verified mutation results — 2026-12-07
+
+The [completed mutation audit](https://github.com/componenta/lock-redis/actions/runs/47869442311) at commit `1b1912cf0a106288b6b02de15fa0438131cdf8a5` used Infection 0.35.15 and a disposable Redis 8.0.5 executable, physically mutated source copies, the real core dependency, and the portable, fork, transport-model, Lua-model and real Redis suites. The unmodified isolated baseline passed before mutation execution.
+
+| Mutation set | Total | Detected | Survived | Errors/timeouts/invalid | Strict score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generated PHP default AST profile | 193 | 187 | 6 | 0 | 96.89% |
+| Named Lua behavioral faults | 20 | 20 | 0 | 0 | 100% of selected faults |
+
+The PHP denominator includes every generated mutant. The six remaining mutants are removal of the repeated process assertion in `RedisLeaseManager::transition` (line 93), removal of throws for unsupported integer width (33), PID acquisition failure (40), missing script (45), randomness failure (61), and executor PID acquisition failure (transport line 30). The second manager process check is defense in depth; the exceptional paths remain incompletely exercised and are not assumed equivalent or excluded. The Lua score covers only the named fault set. The CI artifact retains the generated mutations and individual results.
+
+The [latest complete compatibility run](https://github.com/componenta/lock-redis/actions/runs/47869442301) for the same revision passed all six PHP/Redis configurations. The PHP 8.4 / Redis 7.4 coverage job recorded 16 Pest tests / 135 assertions, six fork groups, maximum-level PHPStan with no errors and 142/150 PHP executable lines (94.67%) from 18 process reports. Uncovered lines: manager 33, 40, 45, 60, 61; transport 30, 85, 86. This is PHP line coverage, not branch or Lua coverage. Source blob hashes for all four PHP source files and the Lua script match the previous reviewed production revision.
+
+### Observed load diagnostic
+
+[Load run](https://github.com/componenta/lock-redis/actions/runs/47868648502), commit 58b9940: PHP 8.4.28, Redis 8.4.9, loopback Docker, no persistence, sequential client, 5,000 four-operation cycles per scenario. Each sample measures the public operation end to end; every operation must succeed. Shared preloads remain held and are checked after each scenario.
+
+| Scenario | Operations | Ops/s | Acquire p50/p95/p99 (us) |
+| --- | ---: | ---: | --- |
+| Exclusive | 20,000 | 9,445 | 113.44 / 145.76 / 169.32 |
+| Shared with 32 owners | 20,000 | 9,310 | 115.27 / 143.53 / 208.78 |
+| Shared with 1,023 owners | 20,000 | 9,680 | 113.73 / 131.97 / 145.94 |
+
+A separate contention test used 16 independent PHP processes and 6,400 mixed critical sections (1,600 exclusive writes, 4,800 shared reads). The independently synchronized observer records entrants without holding its observation lock during protected work. It observed a maximum of eight simultaneous readers, zero incompatible overlaps, unchanged shared reads, and the exact final counter. Elapsed 5.302 s, approximately 1,207 critical sections/s including the observer and protected work. One CI measurement is not a performance regression baseline or production capacity guarantee. Remote networks, persistence-enabled throughput, arbitrary network partitions, Windows and expanded failover/fencing remain outside these checks. No production code change or stable tag was required by this audit.
