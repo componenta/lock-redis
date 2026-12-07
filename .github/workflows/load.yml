@@ -1,0 +1,45 @@
+name: Redis load diagnostics
+on:
+  push:
+    paths: ['src/**', 'resources/**', 'benchmarks/**', '.github/workflows/load.yml']
+  pull_request:
+    paths: ['src/**', 'resources/**', 'benchmarks/**', '.github/workflows/load.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      LOCK_REDIS_TEST_PORT: '16379'
+      COMPOSER: composer.dev.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: redis, mbstring
+          tools: composer:v2
+          coverage: none
+      - run: |
+          php tools/development.php
+          composer install --no-interaction --prefer-dist
+      - name: Start private benchmark Redis
+        run: |
+          set -euo pipefail
+          docker run -d --name lock-redis-load --publish "127.0.0.1:${LOCK_REDIS_TEST_PORT}:6379" \
+            redis:8.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
+          for attempt in $(seq 1 30); do
+            if docker exec lock-redis-load redis-cli ping | grep -qx PONG; then break; fi
+            sleep 1
+          done
+          docker exec lock-redis-load redis-cli ping | grep -qx PONG
+          docker exec lock-redis-load redis-server --version
+          php -v
+      - name: Operation latency and throughput
+        run: php benchmarks/latency.php
+      - name: Mixed-mode contention and exclusion oracle
+        run: php benchmarks/stress.php
+      - if: always()
+        run: docker rm -fv lock-redis-load || true
