@@ -80,6 +80,9 @@ jobs:
       - name: Real Redis ACL regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-acl
+      - name: Real Redis lost-response regressions
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: composer test:redis-network
       - name: Remove isolated Redis instance
         if: always()
         run: docker rm -fv lock-redis-ci || true
