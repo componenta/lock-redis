@@ -123,6 +123,9 @@ final class RedisLeaseManager implements LeaseManagerInterface
             if ($reply === 3) {
                 throw new LockException('Redis lease state or command is invalid.');
             }
+            if ($reply === 5 && ($operation === 'acquire' || $operation === 'renew')) {
+                throw new LockException('Insufficient Redis permissions for lease acquisition or renewal.');
+            }
             throw $mutating
                 ? new IndeterminateLockException('Invalid response to Redis mutation.')
                 : new LockException('Invalid response to Redis inspection.');
