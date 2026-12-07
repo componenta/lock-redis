@@ -31,6 +31,7 @@
         "test": "@php tests/run.php",
         "test:pest": "@php vendor/bin/pest",
         "test:redis": "@php tests/redis-integration.php",
+        "test:redis-acl": "@php tests/redis-acl.php",
         "analyse": "@php vendor/bin/phpstan analyse src --level=max --no-progress"
     },
     "extra": {

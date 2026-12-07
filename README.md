@@ -76,6 +76,8 @@ Real integration tests require phpredis 6.x and a disposable local Redis instanc
 docker run --rm -p 127.0.0.1:16379:6379 redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
 # In a separate shell, after the test instance is ready:
 LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis
+# Only on the disposable instance, with an ACL administrator as the default user:
+LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis-acl
 ```
 
-The real-server suite uses a random namespace, no `FLUSHDB`, and independent connections and worker processes. See [verification](docs/verification.md) for what was actually executed and what remains unverified.
+The real-server suite uses a random namespace, no `FLUSHDB`, and independent connections and worker processes. The separate ACL integration creates a random temporary restricted user and checks that denied acquisition creates no physical lease key and denied renewal preserves the absolute key expiry; it requires administrative ACL commands on the disposable server and removes only its own test user and key. See [verification](docs/verification.md) for what was actually executed and what remains unverified.
