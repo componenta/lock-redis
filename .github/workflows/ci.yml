@@ -21,7 +21,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: redis, pcntl, mbstring
           tools: composer:v2
-          coverage: none
+          coverage: ${{ matrix.php == '8.4' && matrix.redis == '7.4' && 'xdebug' || 'none' }}
       - name: Validate manifest and install reviewed dependencies
         id: dependencies
         run: |
@@ -83,6 +83,22 @@ jobs:
       - name: Real Redis lost-response regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-network
+      - name: Measure PHP line coverage across real-server and portable tests
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.4' }}
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/lock-coverage"
+          mkdir -p "$fixture/ini" "$fixture/results"
+          printf 'auto_prepend_file="%s/tools/coverage-prepend.php"\n' "$GITHUB_WORKSPACE" > "$fixture/ini/99-lease-coverage.ini"
+          export PHP_INI_SCAN_DIR="${PHP_INI_SCAN_DIR:-}:$fixture/ini"
+          export XDEBUG_MODE=coverage
+          export LOCK_COVERAGE_DIRECTORY="$fixture/results"
+          php tests/run.php
+          php tests/fork.php
+          php tests/redis-integration.php
+          php tests/redis-acl.php
+          php tests/redis-network.php
+          python3 tools/merge-coverage.py "$LOCK_COVERAGE_DIRECTORY"
       - name: AOF crash and restart regression
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' }}
         env:

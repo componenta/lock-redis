@@ -60,3 +60,7 @@ This supersedes the earlier lack of evidence for native connection loss after a 
 ## AOF recovery regression
 
 A new regression seeds real shared/exclusive leases, shortened and extended TTLs, a released grant and a short exclusive grant on an isolated Redis configured with `appendonly yes` and `appendfsync always`. CI kills the process, waits for short leases to expire, restarts the same container with its data intact, and verifies a changed server run ID, original absolute deadlines, shared/exclusive exclusion, renewal/release of a new reader and non-resurrection. Tests use fresh connections after restart and remove only their random fixture keys. The implementing CI run must complete before recording a result. This checks process crash with an intact AOF, not power-loss durability or unsafe failover.
+
+## PHP line coverage measurement
+
+The selected PHP 8.4/Redis 7.4 CI job enables Xdebug and starts line coverage in a temporary CLI ini file inherited by independently launched PHP workers. The native contract, fork, real Redis, ACL and lost-response suites are executed under instrumentation. Actual Xdebug line maps are merged by source path and line, including unused executable lines and excluding dead lines. Missing concrete source files and empty denominators fail the measurement. The executor interface contains no executable behavior. This is PHP line coverage, not branch/path, Lua or mutation coverage. The observed denominator and result must be taken from CI; no score is claimed in advance.
