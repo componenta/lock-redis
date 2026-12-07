@@ -33,8 +33,10 @@ function redis.call(command, key, a, b, c)
     if command == 'ZSCORE' then return entries[a] and decimal(entries[a]) or false end
     if command == 'ZREMRANGEBYSCORE' then
         local removed = 0
+        local lower = a == '-inf' and -math.huge or assert(tonumber(a), 'unsupported lower score bound')
+        local upper = b == '+inf' and math.huge or assert(tonumber(b), 'unsupported upper score bound')
         for id, score in pairs(entries) do
-            if score <= tonumber(b) then entries[id] = nil; removed = removed + 1 end
+            if score >= lower and score <= upper then entries[id] = nil; removed = removed + 1 end
         end
         if next(entries) == nil then store[key] = nil end
         return removed
@@ -78,8 +80,9 @@ end}, {__index = _G})
 local script = assert(loadfile('resources/lease.lua', 't', env))
 local function execute(key, op, id, ttl)
     env.KEYS = {key}; env.ARGV = {op, id, decimal(ttl or 0)}
-    local result = script()
-    if type(result) == 'table' and result.err then error(result.err) end
+    local ok, result = pcall(script)
+    if not ok then error('contract invocation failed: ' .. tostring(result)) end
+    if type(result) == 'table' and result.err then error('contract invocation failed: ' .. result.err) end
     return result
 end
 local function owner(n, shared) return (shared and 's:' or 'x:') .. string.format('%064x', n) end

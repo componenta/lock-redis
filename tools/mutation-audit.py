@@ -138,7 +138,7 @@ def check(work, name, command, env, marker):
     if code is None or "timed out" in output.lower() or "timed out waiting" in output.lower():
         return "timeout", name, output
     if code != 0 and (ASSERTION.search(output) or
-                      (name == "lua-model" and re.search(r"expected .*?, got ", output))):
+                      (name == "lua-model" and re.search(r"expected .*?, got |contract invocation failed:", output))):
         return "killed", name, output
     return "execution-error", name, output
 
@@ -148,8 +148,8 @@ def suite(work, language, baseline=False):
     if language == "php" or baseline:
         tests += [
             ("portable", [PHP, "tests/run.php"], lambda s: SUMMARY.findall(s) == [(EXPECTED, "0")]),
-            ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == 2),
-            ("transport-model", [PHP, "-n", "tests/transport-model.php"], lambda s: s.count("PASS ") == 5),
+            ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == 6),
+            ("transport-model", [PHP, "-n", "tests/transport-model.php"], lambda s: s.count("PASS ") == 8),
         ]
     if language == "lua" or baseline:
         tests.append(("lua-model", ["python3", "tools/run-lua-model.py"],

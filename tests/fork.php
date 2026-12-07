@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LockException;
 use Componenta\Lock\Redis\RedisLeaseManager;
 use Componenta\Lock\Redis\RedisScriptExecutorInterface;
@@ -12,49 +13,109 @@ if (!function_exists('pcntl_fork') || !function_exists('pcntl_waitpid')) {
     fwrite(STDERR, "SKIP: pcntl unavailable\n");
     exit(77);
 }
-$executor = new ReplyExecutor([1, 1, 1]);
-$manager = new RedisLeaseManager($executor);
-$lease = $manager->tryAcquireLease('key', 100);
-$pid = pcntl_fork();
-if ($pid === -1) {
-    throw new RuntimeException('Cannot fork.');
+
+function childPassed(int $pid): bool
+{
+    return pcntl_waitpid($pid, $status) === $pid && pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0;
 }
-if ($pid === 0) {
-    foreach ([fn () => $manager->tryAcquireLease('other', 100), $lease->isHeld(...), $lease->release(...), fn () => $lease->renew(100)] as $op) {
-        if (!caught($op) instanceof LockException) {
-            exit(1);
-        }
-    }
-    exit(count($executor->calls) === 1 ? 0 : 1);
-}
-if (pcntl_waitpid($pid, $status) !== $pid || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0 || !$lease->isHeld() || !$lease->release()) {
-    throw new RuntimeException('Inherited ownership isolation failed.');
-}
-echo "PASS inherited manager and handle reject all operations\n";
-$executor = new class implements RedisScriptExecutorInterface {
-    public ?int $child = null;
-    public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
-    {
-        $this->child = pcntl_fork();
-        if ($this->child === -1) {
-            throw new RuntimeException('Cannot fork.');
-        }
-        return 1;
-    }
-};
-$manager = new RedisLeaseManager($executor);
+
 try {
+    $executor = new ReplyExecutor([1, 1, 1]);
+    $manager = new RedisLeaseManager($executor);
     $lease = $manager->tryAcquireLease('key', 100);
-    if ($executor->child === 0) {
-        exit(1);
+    $pid = pcntl_fork();
+    if ($pid === -1) {
+        throw new RuntimeException('Cannot fork.');
     }
-} catch (LockException $error) {
-    if ($executor->child === 0) {
-        exit(0);
+    if ($pid === 0) {
+        foreach ([fn () => $manager->tryAcquireLease('other', 100), $lease->isHeld(...), $lease->release(...), fn () => $lease->renew(100)] as $op) {
+            if (caught($op)::class !== LockException::class) {
+                exit(1);
+            }
+        }
+        exit(count($executor->calls) === 1 ? 0 : 1);
     }
-    throw $error;
+    if (!childPassed($pid) || !$lease->isHeld() || !$lease->release()) {
+        throw new RuntimeException('Inherited ownership isolation failed.');
+    }
+    echo "PASS inherited manager and handle reject all operations\n";
+
+    $failure = new IndeterminateLockException('Unconfirmed renewal.');
+    $executor = new ReplyExecutor([1, 1, 1, $failure]);
+    $manager = new RedisLeaseManager($executor);
+    $lost = $manager->tryAcquireLease('lost', 100);
+    if (!$lost->release()) {
+        throw new RuntimeException('Fixture release failed.');
+    }
+    $uncertain = $manager->tryAcquireLease('uncertain', 100);
+    if (caught(static fn () => $uncertain->renew(100)) !== $failure) {
+        throw new RuntimeException('Fixture renewal did not preserve the error.');
+    }
+    $pid = pcntl_fork();
+    if ($pid === -1) {
+        throw new RuntimeException('Cannot fork.');
+    }
+    if ($pid === 0) {
+        $operations = [static fn () => $manager->tryAcquireLease('', 0)];
+        foreach ([$lost, $uncertain] as $handle) {
+            $operations[] = $handle->isHeld(...);
+            $operations[] = $handle->release(...);
+            $operations[] = static fn () => $handle->renew(0);
+        }
+        foreach ($operations as $operation) {
+            if (caught($operation)::class !== LockException::class) {
+                exit(1);
+            }
+        }
+        exit(count($executor->calls) === 4 ? 0 : 1);
+    }
+    if (!childPassed($pid) || $lost->isHeld() || caught($uncertain->isHeld(...))::class !== IndeterminateLockException::class) {
+        throw new RuntimeException('Inherited terminal handle or invalid argument bypassed process isolation.');
+    }
+    echo "PASS inherited terminal handles and invalid requests respect process isolation\n";
+
+    foreach (['acquire', 'held', 'renew', 'release'] as $target) {
+        $executor = new class implements RedisScriptExecutorInterface {
+            public bool $armed = false;
+            public ?int $child = null;
+            public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
+            {
+                if ($this->armed) {
+                    $this->armed = false;
+                    $this->child = pcntl_fork();
+                    if ($this->child === -1) {
+                        throw new RuntimeException('Cannot fork.');
+                    }
+                }
+                return 1;
+            }
+        };
+        $manager = new RedisLeaseManager($executor);
+        $lease = $target === 'acquire' ? null : $manager->tryAcquireLease('key', 100);
+        $executor->armed = true;
+        try {
+            $result = match ($target) {
+                'acquire' => $manager->tryAcquireLease('key', 100) !== null,
+                'held' => $lease->isHeld(),
+                'renew' => $lease->renew(200),
+                'release' => $lease->release(),
+            };
+            if ($executor->child === 0) {
+                exit(1);
+            }
+        } catch (Throwable $error) {
+            if ($executor->child === 0) {
+                $expected = $target === 'held' ? LockException::class : IndeterminateLockException::class;
+                exit($error::class === $expected ? 0 : 1);
+            }
+            throw $error;
+        }
+        if (!$result || $executor->child === null || !childPassed($executor->child)) {
+            throw new RuntimeException("Fork during $target returned the wrong outcome.");
+        }
+        echo "PASS fork during $target preserves definite/indeterminate result classification\n";
+    }
+} catch (Throwable $error) {
+    fwrite(STDERR, "FAIL fork contract: $error\n");
+    exit(1);
 }
-if ($lease === null || $executor->child === null || pcntl_waitpid($executor->child, $status) !== $executor->child || !pcntl_wifexited($status) || pcntl_wexitstatus($status) !== 0) {
-    throw new RuntimeException('Fork during executor call failed.');
-}
-echo "PASS fork during executor callback cannot return an inherited grant\n";

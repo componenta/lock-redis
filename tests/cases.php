@@ -155,4 +155,5 @@ return [
     },
     ...require __DIR__ . '/permission-contract.php',
     ...require __DIR__ . '/ownership-contract.php',
+    ...require __DIR__ . '/mutation-contract.php',
 ];
