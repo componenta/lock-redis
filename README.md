@@ -1,6 +1,6 @@
 # Componenta Lock — Redis adapter
 
-Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport uses phpredis 6.x; custom synchronous transports can implement `RedisScriptExecutorInterface`.
+Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport supports phpredis 6.1+ within the 6.x series, on a compatible PHP runtime; custom synchronous transports can implement `RedisScriptExecutorInterface`.
 
 **Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47877769951) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
@@ -70,7 +70,7 @@ python3 tools/run-lua-model.py # system Lua 5.4 shared library, not Redis
 COMPONENTA_LOCK_SRC=/path/to/lock/src php -n tests/transport-model.php # isolated driver double
 ```
 
-Real integration tests require phpredis 6.x and a disposable local Redis instance. For example, start a dedicated container on loopback (never use a production instance):
+Real integration tests require phpredis 6.1+ (6.x) and a disposable local Redis instance. For example, start a dedicated container on loopback (never use a production instance):
 
 ```sh
 docker run --rm -p 127.0.0.1:16379:6379 redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
@@ -94,3 +94,5 @@ The [mutation audit](https://github.com/componenta/lock-redis/actions/runs/47877
 To reproduce partial response faults on a disposable loopback instance, use `LOCK_REDIS_TEST_PORT=16379 php tests/redis-network.php partial-close` and `LOCK_REDIS_TEST_PORT=16379 php tests/redis-network.php partial-timeout`. These tests forward a genuine success integer without CRLF and then either close the socket or hold it open beyond the read timeout.
 
 The same disposable network suite accepts `request-close`, `request-timeout` and `reply-timeout` in addition to the three reply-loss modes. Request faults withhold the final argument byte and CRLF on the path to Redis, then verify the unapplied operation through an independent connection. This is not a forced short write from the phpredis syscall. See the driver-compatibility workflow for exact extension version checks.
+
+The native driver floor is 6.1.0: unmodified phpredis 6.0.2 failed to build on PHP 8.4.28 (removed `php_rand`), and the version gate rejected the installer's fallback to 6.3.0. The [driver diagnostic run](https://github.com/componenta/lock-redis/actions/runs/47889520552) passed the full public/native suites and 24 fault scenarios each on verified phpredis 6.1.0 and 6.2.0 with PHP 8.4 / Redis 7.4.12. Older drivers are not supported by the included executor's documented deployment contract; the extension remains optional for custom transports. PHP 8.5 requires a driver build supporting PHP 8.5, as in the previous 6.3.0 matrix. The negative build result remains in the verification record.

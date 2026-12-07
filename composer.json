@@ -9,13 +9,13 @@
         "componenta/lock": "^1.0"
     },
     "require-dev": {
-        "ext-redis": "^6.0",
+        "ext-redis": "^6.1",
         "infection/infection": "^0.35.14",
         "pestphp/pest": "^4.0",
         "phpstan/phpstan": "^2.1"
     },
     "suggest": {
-        "ext-redis": "Required for the included PhpRedisExecutor (6.x)."
+        "ext-redis": "phpredis >=6.1 <7.0, compatible with the selected PHP runtime, is required for PhpRedisExecutor."
     },
     "autoload": {
         "psr-4": {
