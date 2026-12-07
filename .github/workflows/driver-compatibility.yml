@@ -1,0 +1,62 @@
+name: phpredis minor-version compatibility
+on:
+  push:
+    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', 'tools/development.php', '.github/workflows/driver-compatibility.yml']
+  pull_request:
+    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', 'tools/development.php', '.github/workflows/driver-compatibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        driver: ['6.0.2', '6.1.0', '6.2.0', '6.3.0']
+    env:
+      COMPOSER: composer.dev.json
+      LOCK_REDIS_TEST_PORT: '16379'
+      EXPECTED_PHPREDIS: ${{ matrix.driver }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: redis-${{ matrix.driver }}, pcntl, mbstring
+          tools: composer:v2
+          coverage: none
+      - name: Verify the actual installed driver version
+        run: |
+          php -v
+          php -r 'if (phpversion("redis") !== getenv("EXPECTED_PHPREDIS")) { fwrite(STDERR, "Unexpected phpredis version: " . var_export(phpversion("redis"), true) . PHP_EOL); exit(1); } echo "Verified phpredis " . phpversion("redis") . PHP_EOL;'
+          php tools/development.php
+          composer install --no-interaction --prefer-dist
+      - name: Start private Redis
+        run: |
+          set -euo pipefail
+          docker run -d --name lock-redis-driver --publish "127.0.0.1:${LOCK_REDIS_TEST_PORT}:6379" \
+            redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
+          for attempt in $(seq 1 30); do
+            if docker exec lock-redis-driver redis-cli ping | grep -qx PONG; then break; fi
+            sleep 1
+          done
+          docker exec lock-redis-driver redis-cli ping | grep -qx PONG
+          docker exec lock-redis-driver redis-server --version
+      - name: Portable and native Redis contracts
+        run: |
+          set -euo pipefail
+          composer test
+          php tests/fork.php
+          php tests/redis-integration.php
+          php tests/redis-acl.php
+          php tests/redis-transport.php
+      - name: All network fault modes
+        run: |
+          set -euo pipefail
+          for fault in drop partial-close partial-timeout request-close request-timeout reply-timeout; do
+            php tests/redis-network.php "$fault"
+          done
+      - if: always()
+        run: docker rm -fv lock-redis-driver || true

@@ -89,6 +89,13 @@ jobs:
           set -euo pipefail
           php tests/redis-network.php partial-close
           php tests/redis-network.php partial-timeout
+      - name: Real Redis incomplete requests and silent timeout
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          php tests/redis-network.php request-close
+          php tests/redis-network.php request-timeout
+          php tests/redis-network.php reply-timeout
       - name: Real native transport configuration regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-transport

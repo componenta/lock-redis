@@ -19,9 +19,10 @@ if (!extension_loaded('redis')) {
 }
 $port = (int) $portText;
 $fault = $argv[1] ?? 'drop';
-if (!in_array($fault, ['drop', 'partial-close', 'partial-timeout'], true)) {
-    throw new InvalidArgumentException('Invalid response fault.');
+if (!in_array($fault, ['drop', 'partial-close', 'partial-timeout', 'request-close', 'request-timeout', 'reply-timeout'], true)) {
+    throw new InvalidArgumentException('Invalid network fault.');
 }
+$requestTruncated = str_starts_with($fault, 'request-');
 
 function netSame(mixed $expected, mixed $actual): void
 {
@@ -86,8 +87,15 @@ foreach (['acquire', 'renew', 'release', 'held'] as $target) {
 
         if ($target === 'acquire') {
             netFailure(IndeterminateLockException::class, static fn () => $manager->tryAcquireLease('lease', 30_000));
-            // Redis committed the grant; a different connection must see contention.
-            netSame(null, $observer->tryAcquireLease('lease', 30_000));
+            if ($requestTruncated) {
+                // Incomplete outbound frame did not execute on Redis.
+                netSame(0, $direct->rawCommand('EXISTS', $physicalKey));
+                $replacement = netGrant($observer->tryAcquireLease('lease', 30_000));
+                netSame(true, $replacement->release());
+            } else {
+                // Redis committed the grant; a different connection must see contention.
+                netSame(null, $observer->tryAcquireLease('lease', 30_000));
+            }
         } else {
             $lease = netGrant($manager->tryAcquireLease('lease', 30_000));
             if ($target === 'renew') {
@@ -97,14 +105,26 @@ foreach (['acquire', 'renew', 'release', 'held'] as $target) {
                 }
                 netFailure(IndeterminateLockException::class, static fn () => $lease->renew(120_000));
                 $after = $direct->rawCommand('PEXPIRETIME', $physicalKey);
-                netSame(true, is_int($after) && $after >= $before + 60_000);
+                if ($requestTruncated) {
+                    netSame($before, $after);
+                } else {
+                    netSame(true, is_int($after) && $after >= $before + 60_000);
+                }
                 netSame(null, $observer->tryAcquireLease('lease', 30_000));
             } elseif ($target === 'release') {
                 netFailure(IndeterminateLockException::class, $lease->release(...));
-                $replacement = netGrant($observer->tryAcquireLease('lease', 30_000));
-                netFailure(IndeterminateLockException::class, $lease->release(...));
-                netSame(true, $replacement->isHeld());
-                netSame(true, $replacement->release());
+                if ($requestTruncated) {
+                    // The original owner is still present. No replay may remove it.
+                    netSame(null, $observer->tryAcquireLease('lease', 30_000));
+                    netSame(1, $direct->rawCommand('ZCARD', $physicalKey));
+                    netFailure(IndeterminateLockException::class, $lease->release(...));
+                    netSame(null, $observer->tryAcquireLease('lease', 30_000));
+                } else {
+                    $replacement = netGrant($observer->tryAcquireLease('lease', 30_000));
+                    netFailure(IndeterminateLockException::class, $lease->release(...));
+                    netSame(true, $replacement->isHeld());
+                    netSame(true, $replacement->release());
+                }
             } else {
                 netFailure(LockException::class, $lease->isHeld(...));
                 netSame(null, $observer->tryAcquireLease('lease', 30_000));
@@ -143,8 +163,10 @@ foreach (['acquire', 'renew', 'release', 'held'] as $target) {
         }
     }
     netSame('', $errors);
-    $expected = $target === 'acquire' ? ['EVAL acquire', 'DROP acquire']
-        : ['EVAL acquire', 'EVAL ' . $target, 'DROP ' . $target];
+    $event = ($requestTruncated ? 'TRUNCATE ' : 'DROP ') . $target;
+    $expected = $target === 'acquire' ? ['EVAL acquire', $event]
+        : ['EVAL acquire', 'EVAL ' . $target, $event];
     netSame($expected, explode("\n", trim($events)));
-    echo "PASS Redis confirmed $target, $fault response, no command replay\n";
+    $outcome = $requestTruncated ? 'unapplied request' : 'confirmed operation';
+    echo "PASS Redis $target, $fault: $outcome, no command replay\n";
 }
