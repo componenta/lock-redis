@@ -83,6 +83,32 @@ jobs:
       - name: Real Redis lost-response regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-network
+      - name: AOF crash and restart regression
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' }}
+        env:
+          LOCK_REDIS_TEST_PORT: '16380'
+        run: |
+          set -euo pipefail
+          ready() {
+            for attempt in $(seq 1 30); do
+              if docker exec lock-redis-aof redis-cli ping 2>/dev/null | grep -qx PONG; then return; fi
+              sleep 1
+            done
+            docker logs lock-redis-aof
+            return 1
+          }
+          docker run --detach --name lock-redis-aof \
+            --publish "127.0.0.1:${LOCK_REDIS_TEST_PORT}:6379" \
+            redis:${{ matrix.redis }} redis-server \
+            --save '' --appendonly yes --appendfsync always --maxmemory-policy noeviction
+          ready
+          fixture="$RUNNER_TEMP/lock-recovery.json"
+          php tests/redis-recovery.php seed "$fixture"
+          docker kill --signal KILL lock-redis-aof
+          sleep 2
+          docker start lock-redis-aof
+          ready
+          php tests/redis-recovery.php verify "$fixture"
       - name: Remove isolated Redis instance
         if: always()
-        run: docker rm -fv lock-redis-ci || true
+        run: docker rm -fv lock-redis-ci lock-redis-aof || true
