@@ -72,7 +72,17 @@ final class PhpRedisExecutor implements RedisScriptExecutorInterface
 
     private function receivedBytes(): int
     {
-        $received = $this->client->getTransferredBytes()[1] ?? null;
+        return self::validateReceivedBytes($this->client->getTransferredBytes());
+    }
+
+    /**
+     * Validate the external driver's flat [sent, received] pair at the boundary.
+     * PHPStan's Redis stub has described it as an array of pairs.
+     * @param array<array-key, mixed> $counters
+     */
+    private static function validateReceivedBytes(array $counters): int
+    {
+        $received = $counters[1] ?? null;
         if (!is_int($received) || $received < 0) {
             throw new LockException('Invalid Redis received-byte counter.');
         }
