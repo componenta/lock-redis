@@ -29,3 +29,20 @@ The complete portable adapter suite was reconstructed from the published Git blo
 ## Real-server CI matrix
 
 The repeat local audit of `db71f61` passed all 12 native PHP contract scenarios, both fork scenarios, five transport-double groups and 100,000 Lua-model operations (101,080 comparisons). The actual local sources used match the published Git blobs. Redis, phpredis, Docker and Composer were unavailable locally; the package mirror could not be resolved. The CI workflow now requests six isolated real Redis/PHP combinations (Redis 7.0, 7.4 and 8.4 × PHP 8.4 and 8.5), validates the manifest, installs the reviewed core dependency, executes native and Pest contracts, fork checks, PHPStan, the real concurrency suite and ACL regressions. The local workflow check verified YAML structure and shell syntax only. A workflow definition or queued run is not evidence that these gates have passed; inspect the run for the specific revision before claiming real-server compatibility.
+
+
+## Verified real-server matrix — 2026-12-07
+
+The first CI run (47846598744, commit 2842201) installed the dependencies and passed the native PHP contracts, but Pest rejected static registered test closures. It did not reach the server checks. Commit a5fa080 fixes registration without weakening assertions and makes the CI gates independent after dependency installation.
+
+The [completed rerun](https://github.com/componenta/lock-redis/actions/runs/47846923198) at commit `a5fa08094975e141b73ff0961b8e1177b5044234` returned success in all six jobs. Logs report Linux 64-bit, phpredis 6.3.0, PHP 8.4.28 and 8.5.13, Pest 4.7.8, PHPStan 2.4.0, and the reviewed Lock core at 066640622ee2e6ff654a8a63956c4af46bdd8613.
+
+| Redis server | PHP 8.4.28 | PHP 8.5.13 |
+| --- | --- | --- |
+| 7.0.15 | PASS | PASS |
+| 7.4.12 | PASS | PASS |
+| 8.4.9 | PASS | PASS |
+
+Each of the six jobs passed the portable 12-case contract suite, both fork checks, 12 Pest tests with 114 assertions, maximum-level PHPStan with no errors, eight real-server integration groups and two real ACL regression groups. The real-server groups exercised independent connections, shared/exclusive compatibility, stale renewal/release, independent lease expiry, binary keys, capacity reclamation, rejection of pipelines, and six concurrent clients performing 600 protected increments. Across the six isolated runs: 3,600 increments, no lost increments. ACL checks confirmed that rejected grants left no physical lease key and rejected renewals preserved the original absolute expiry. The PHP 8.4/Redis 7.0 job additionally passed the five transport-double groups and 100,000 Lua-model operations / 101,080 comparisons.
+
+This is evidence for the tested revisions and environments, not every Redis 7.x/8.x or phpredis 6.x release. Native connection loss after a committed mutation, coverage and mutation metrics, Windows, persistence and recovery have not been independently verified by this run. Failover, Cluster, Sentinel, fencing and external stale-writer protection remain outside the supported contract. A compatible stable core release and adapter release process remain separate from this passing development matrix.

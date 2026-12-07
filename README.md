@@ -2,7 +2,7 @@
 
 Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport uses phpredis 6.x; custom synchronous transports can implement `RedisScriptExecutorInterface`.
 
-**Development preview, not production-certified.** Real Redis and phpredis have not been executed in the initial verification environment. [Русский обзор](README.ru.md).
+**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47846923198) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
 ## Usage
 

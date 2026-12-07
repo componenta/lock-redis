@@ -2,6 +2,8 @@
 
 Независимый адаптер `componenta/lock-redis` для PHP 8.4+ (64-bit) и Redis 7.0+. Реализует `LeaseManagerInterface`, поддерживает Shared, Exclusive, продление и условное освобождение, совместим с `LockWaiter`. Встроенный транспорт использует phpredis 6.x; ядро не зависит от Redis.
 
+**Проверка реального Redis:** [CI](https://github.com/componenta/lock-redis/actions/runs/47846923198) подтвердил все шесть сочетаний Redis 7.0.15, 7.4.12, 8.4.9 и PHP 8.4.28, 8.5.13 с phpredis 6.3.0. Пакет остаётся в разработке; подробные результаты и ограничения приведены в [отчёте](docs/verification.md).
+
 ```php
 use Componenta\Lock\Redis\RedisLeaseManager;
 use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
