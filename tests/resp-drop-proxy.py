@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Disposable loopback RESP2 proxy: discard exactly one confirmed EVAL reply."""
+"""Disposable loopback RESP2 proxy: lose or truncate a confirmed EVAL reply."""
 import socket
 import sys
+import time
 
 
 def frame(stream, depth=0):
@@ -45,6 +46,9 @@ def main():
     port, target = int(sys.argv[1]), sys.argv[2]
     if not 1 <= port <= 65535 or target not in ("acquire", "renew", "release", "held"):
         raise ValueError("Invalid test arguments")
+    fault = sys.argv[3] if len(sys.argv) > 3 else "drop"
+    if fault not in ("drop", "partial-close", "partial-timeout"):
+        raise ValueError("Invalid response fault")
     dropped = False
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -78,6 +82,12 @@ def main():
                                 raise ValueError("Target mutation/inspection was not confirmed")
                             dropped = True
                             print("DROP " + operation, flush=True)
+                            # In both partial cases deliver the real integer but no CRLF.
+                            if fault != "drop":
+                                client.sendall(response[:-2])
+                                if fault == "partial-timeout":
+                                    # Keep the socket open beyond the client's read timeout.
+                                    time.sleep(2.0)
                             # Close only after the actual Redis success reply was read.
                             break
                         client.sendall(response)

@@ -18,6 +18,10 @@ if (!extension_loaded('redis')) {
     throw new RuntimeException('phpredis is required for the network regression suite.');
 }
 $port = (int) $portText;
+$fault = $argv[1] ?? 'drop';
+if (!in_array($fault, ['drop', 'partial-close', 'partial-timeout'], true)) {
+    throw new InvalidArgumentException('Invalid response fault.');
+}
 
 function netSame(mixed $expected, mixed $actual): void
 {
@@ -61,7 +65,7 @@ function netGrant(?LeaseInterface $lease): LeaseInterface
 foreach (['acquire', 'renew', 'release', 'held'] as $target) {
     $namespace = 'network-' . bin2hex(random_bytes(16));
     $physicalKey = 'componenta:lock:v1:' . $namespace . ':' . bin2hex('lease');
-    $process = proc_open(['python3', __DIR__ . '/resp-drop-proxy.py', (string) $port, $target],
+    $process = proc_open(['python3', __DIR__ . '/resp-drop-proxy.py', (string) $port, $target, $fault],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     if (!is_resource($process)) {
         throw new RuntimeException('Cannot start loopback fault proxy.');
@@ -142,5 +146,5 @@ foreach (['acquire', 'renew', 'release', 'held'] as $target) {
     $expected = $target === 'acquire' ? ['EVAL acquire', 'DROP acquire']
         : ['EVAL acquire', 'EVAL ' . $target, 'DROP ' . $target];
     netSame($expected, explode("\n", trim($events)));
-    echo "PASS Redis confirmed $target, response lost, no command replay\n";
+    echo "PASS Redis confirmed $target, $fault response, no command replay\n";
 }

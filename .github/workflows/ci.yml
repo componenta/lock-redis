@@ -83,6 +83,12 @@ jobs:
       - name: Real Redis lost-response regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-network
+      - name: Real Redis incomplete reply regressions
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          php tests/redis-network.php partial-close
+          php tests/redis-network.php partial-timeout
       - name: Real native transport configuration regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-transport
