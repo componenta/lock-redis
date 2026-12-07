@@ -66,3 +66,21 @@ A new regression seeds real shared/exclusive leases, shortened and extended TTLs
 The selected PHP 8.4/Redis 7.4 CI job enables Xdebug and starts line coverage in a temporary CLI ini file inherited by independently launched PHP workers. The native contract, fork, real Redis, ACL and lost-response suites are executed under instrumentation. Actual Xdebug line maps are merged by source path and line, including unused executable lines and excluding dead lines. Missing concrete source files and empty denominators fail the measurement. The executor interface contains no executable behavior. This is PHP line coverage, not branch/path, Lua or mutation coverage. The observed denominator and result must be taken from CI; no score is claimed in advance.
 
 The first measurement run completed all instrumented tests but rejected the coverage-prepend file, compiled before the Xdebug filter was installed. A tooling-only fix filters whole files outside `src/` at collection time and preserves every source line status. The next measurement (run 47862900936) reported 132/150 executable PHP lines (88.00%), with 13 process reports. The following contract additions cover reentrant operations, unexpected read failures, invalid serialized ownership and actual native driver configuration/reply failures; they use public boundaries and do not change production code or weaken the coverage denominator. Final counts depend on the CI run of these additions.
+
+
+### Observed AOF recovery and PHP coverage — 2026-12-07
+
+The [AOF recovery matrix](https://github.com/componenta/lock-redis/actions/runs/47862251735), commit d672c72, completed successfully in all six jobs. The three PHP 8.4 jobs on Redis 7.0.15, 7.4.12 and 8.4.9 additionally passed the process-kill/restart scenario: confirmed live grants preserved their absolute expiries and expired or released grants did not resurrect. This is a same-instance recovery test with intact AOF and appendfsync always, not a proof of power-loss durability or failover safety.
+
+The coverage measurement initially failed on the instrumentation file itself, not on production behavior; commit 0d49966 restricts collection to the production source directory. The first valid measurement (run 47862900936) was 132/150 executable PHP lines (88.00%). Additional public ownership and real native phpredis boundary tests (5b23730) increased coverage without modifying production code or changing the denominator.
+
+The [final CI run](https://github.com/componenta/lock-redis/actions/runs/47863259983) at commit `5b237306e32691a1b5cd4fbab682cc77f7a23239` completed successfully in all six configurations. The PHP 8.4/Redis 7.4 coverage job recorded 15 Pest tests and 129 assertions, PHPStan maximum-level success, and 141/150 executable PHP lines (94.00%) merged from 14 process reports:
+
+| Source file | Executed / executable lines | Uncovered lines |
+| --- | ---: | --- |
+| Internal/RedisLease.php | 36/36 | — |
+| RedisLeaseManager.php | 65/71 | 33, 40, 45, 60, 61, 112 |
+| RedisScriptExecutorInterface.php | 1/1 | — |
+| Transport/PhpRedisExecutor.php | 39/42 | 30, 85, 86 |
+
+This measurement includes the portable, fork, real Redis, ACL, network fault and native transport test suites. It does not measure Lua, branch coverage or mutation score. The nine remaining lines cover exceptional platform, file, randomness, process-change and native driver-validation failure paths. A dedicated high-load benchmark, partial socket-write and prolonged partition tests, Windows and mutation testing remain outside this verification run. No stable release or broader distributed failure guarantees are claimed.
