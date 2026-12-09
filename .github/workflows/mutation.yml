@@ -11,7 +11,6 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 18
-    env:
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
