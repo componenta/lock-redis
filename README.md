@@ -2,7 +2,7 @@
 
 Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport supports phpredis 6.1+ within the 6.x series, on a compatible PHP runtime; custom synchronous transports can implement `RedisScriptExecutorInterface`.
 
-**Development preview, not production-certified.** The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47893911148) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
+The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47893911148) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
 ## Usage
 
@@ -51,15 +51,13 @@ Use one authoritative, non-evicting Redis primary for the entire coordination do
 
 ## Installation and verification
 
-The production manifest targets the compatible future stable `componenta/lock:^1.0` release. For development, generate a root-only manifest pinned to the reviewed core commit:
+Composer installs the compatible 1.x release of Componenta Lock.
 
 ```sh
-php tools/development.php
-COMPOSER=composer.dev.json composer install
-COMPOSER=composer.dev.json composer test
-COMPOSER=composer.dev.json composer test:pest
-COMPOSER=composer.dev.json composer analyse
+composer require componenta/lock-redis
 ```
+
+Run the development checks in a checkout with `composer install`, `composer test`, `composer test:pest`, and `composer analyse`.
 
 A native runner needs no vendor directory; point it at the actual core source:
 
@@ -75,10 +73,10 @@ Real integration tests require phpredis 6.1+ (6.x) and a disposable local Redis 
 ```sh
 docker run --rm -p 127.0.0.1:16379:6379 redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
 # In a separate shell, after the test instance is ready:
-LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis
+LOCK_REDIS_TEST_PORT=16379 composer test:redis
 # Only on the disposable instance, with an ACL administrator as the default user:
-LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis-acl
-LOCK_REDIS_TEST_PORT=16379 COMPOSER=composer.dev.json composer test:redis-network
+LOCK_REDIS_TEST_PORT=16379 composer test:redis-acl
+LOCK_REDIS_TEST_PORT=16379 composer test:redis-network
 ```
 
 The real-server suite uses a random namespace, no `FLUSHDB`, and independent connections and worker processes. The separate ACL integration creates a random temporary restricted user and checks that denied acquisition creates no physical lease key and denied renewal preserves the absolute key expiry; it requires administrative ACL commands on the disposable server and removes only its own test user and key. See [verification](docs/verification.md) for what was actually executed and what remains unverified.

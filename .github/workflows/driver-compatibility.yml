@@ -1,9 +1,9 @@
 name: phpredis minor-version compatibility
 on:
   push:
-    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', 'tools/development.php', '.github/workflows/driver-compatibility.yml']
+    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', '.github/workflows/driver-compatibility.yml']
   pull_request:
-    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', 'tools/development.php', '.github/workflows/driver-compatibility.yml']
+    paths: ['src/**', 'resources/**', 'tests/**', 'composer.json', '.github/workflows/driver-compatibility.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,6 @@ jobs:
       matrix:
         driver: ['6.1.0', '6.2.0', '6.3.0']
     env:
-      COMPOSER: composer.dev.json
       LOCK_REDIS_TEST_PORT: '16379'
       EXPECTED_PHPREDIS: ${{ matrix.driver }}
     steps:
@@ -31,7 +30,6 @@ jobs:
         run: |
           php -v
           php -r 'if (phpversion("redis") !== getenv("EXPECTED_PHPREDIS")) { fwrite(STDERR, "Unexpected phpredis version: " . var_export(phpversion("redis"), true) . PHP_EOL); exit(1); } echo "Verified phpredis " . phpversion("redis") . PHP_EOL;'
-          php tools/development.php
           composer install --no-interaction --prefer-dist
       - name: Start private Redis
         run: |

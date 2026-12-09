@@ -13,7 +13,6 @@ jobs:
     timeout-minutes: 8
     env:
       LOCK_REDIS_TEST_PORT: '16379'
-      COMPOSER: composer.dev.json
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -23,7 +22,6 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: |
-          php tools/development.php
           composer install --no-interaction --prefer-dist
       - name: Start private benchmark Redis
         run: |

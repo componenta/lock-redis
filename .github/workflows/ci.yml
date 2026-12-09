@@ -13,7 +13,6 @@ jobs:
         redis: ['7.0', '7.4', '8.4']
     env:
       LOCK_REDIS_TEST_PORT: '16379'
-      COMPOSER: composer.dev.json
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -22,12 +21,11 @@ jobs:
           extensions: redis, pcntl, mbstring
           tools: composer:v2
           coverage: ${{ matrix.php == '8.4' && matrix.redis == '7.4' && 'xdebug' || 'none' }}
-      - name: Validate manifest and install reviewed dependencies
+      - name: Validate manifest and install stable dependencies
         id: dependencies
         run: |
           set -euo pipefail
-          COMPOSER=composer.json composer validate --strict
-          php tools/development.php
+          composer validate --strict
           composer install --no-interaction --prefer-dist
           php -v
           php --ri redis

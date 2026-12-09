@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 18
     env:
-      COMPOSER: composer.dev.json
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -28,7 +27,6 @@ jobs:
           redis-server --version
       - name: Install reviewed dependencies
         run: |
-          php tools/development.php
           composer install --no-interaction --prefer-dist
       - name: Generate and evaluate physical mutants
         run: python3 tools/mutation-audit.py
