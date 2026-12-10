@@ -16,8 +16,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: componenta/lock
-          ref: f92456018d12ca9cb98e9e568e7b68e78d93d7d0
+          ref: bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e
           path: .integration-lock
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/clock
+          ref: b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9
+          path: .integration-clock
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -33,14 +39,19 @@ jobs:
       - name: Configure exact unreleased Lock core in CI
         run: |
           set -euo pipefail
-          test "$(git -C .integration-lock rev-parse HEAD)" = "f92456018d12ca9cb98e9e568e7b68e78d93d7d0"
+          test "$(git -C .integration-lock rev-parse HEAD)" = "bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e"
           composer validate --strict
-          composer config --json repositories.unified-lock '{"type":"path","url":".integration-lock","options":{"symlink":false,"versions":{"componenta/lock":"1.1.0"}}}'
+          composer config --json repositories.unified-lock '{"type":"path","url":".integration-lock","options":{"symlink":false,"versions":{"componenta/lock":"2.0.0"}}}'
+          test "$(git -C .integration-clock rev-parse HEAD)" = "b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9"
+          composer config --json repositories.unified-clock '{"type":"path","url":".integration-clock","options":{"symlink":false,"versions":{"componenta/clock":"2.1.0"}}}'
       - name: Install reviewed dependencies
         run: |
           composer install --no-interaction --prefer-dist
           cmp .integration-lock/src/LockKey.php vendor/componenta/lock/src/LockKey.php
           cmp .integration-lock/src/MemoryLockManager.php vendor/componenta/lock/src/MemoryLockManager.php
+          cmp .integration-lock/src/LockWaiter.php vendor/componenta/lock/src/LockWaiter.php
+          cmp .integration-clock/src/MonotonicReading.php vendor/componenta/clock/src/MonotonicReading.php
+          cmp .integration-clock/src/NativeSleeper.php vendor/componenta/clock/src/NativeSleeper.php
       - name: Generate and evaluate physical mutants
         run: python3 tools/mutation-audit.py
       - uses: actions/upload-artifact@v4

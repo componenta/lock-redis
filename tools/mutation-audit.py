@@ -23,7 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / ".mutation"
 PHP = os.environ.get("PHP_BINARY", "php")
 CORE = ROOT / "vendor/componenta/lock/src"
-ENV = dict(os.environ, XDEBUG_MODE="off", COMPONENTA_LOCK_SRC=str(CORE))
+CLOCK = ROOT / "vendor/componenta/clock/src"
+if not (CLOCK / "MonotonicReading.php").is_file():
+    raise SystemExit("Install the real Clock dependency before auditing.")
+ENV = dict(os.environ, XDEBUG_MODE="off", COMPONENTA_LOCK_SRC=str(CORE), COMPONENTA_CLOCK_SRC=str(CLOCK))
 ENV.pop("LOCK_REDIS_TEST_PORT", None)
 SUMMARY = re.compile(r"^(\d+) cases, (\d+) failures$", re.M)
 LUA_FAULTS = [

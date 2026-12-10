@@ -6,9 +6,10 @@
     "require": {
         "php": "^8.4",
         "php-64bit": "*",
-        "componenta/lock": "^1.1"
+        "componenta/lock": "^2.0"
     },
     "require-dev": {
+        "componenta/clock": "^2.1",
         "ext-redis": "^6.1",
         "infection/infection": "^0.35.14",
         "pestphp/pest": "^4.0",

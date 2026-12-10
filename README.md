@@ -51,7 +51,7 @@ Use one authoritative, non-evicting Redis primary for the entire coordination do
 
 ## Installation and verification
 
-Composer installs the compatible 1.x release of Componenta Lock.
+Composer installs the compatible 2.x release of Componenta Lock.
 
 ```sh
 composer require componenta/lock-redis
@@ -97,4 +97,6 @@ The native driver floor is 6.1.0: unmodified phpredis 6.0.2 failed to build on P
 
 The latest [core compatibility rerun](https://github.com/componenta/lock-redis/actions/runs/47893911148) used the reviewed Lock core at `2e88bd0` and passed all six PHP/Redis combinations, 144 network fault cases (excluding coverage repeats), and the native Linux short-write diagnostic. The [supported-driver matrix](https://github.com/componenta/lock-redis/actions/runs/47893911172) passed all three verified phpredis versions and 72 additional network fault cases. See the verification record for revision-specific results.
 
-The unification branch delegates byte-level key validation to `Componenta\Lock\LockKey::validate()` from the next Lock core API (`^1.1`, provisional). Redis-specific namespace and TTL limits are unchanged. All CI jobs use the exact unpublished core revision `f92456018d12ca9cb98e9e568e7b68e78d93d7d0` via a local Composer path fixture. No development repository is committed in the production manifest and no release is published.
+The unification branch delegates byte-level key validation to `Componenta\Lock\LockKey::validate()` from the next Lock core API (`^2.0`, provisional). Redis-specific namespace and TTL limits are unchanged. All CI jobs use the exact unpublished core revision `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` via a local Composer path fixture. No development repository is committed in the production manifest and no release is published.
+
+The Lock ^2.0 dependency is provisional and unpublished. CI installs exact Lock `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` and Clock `b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9` fixtures, with Clock required transitively by Lock. Standalone source-mode diagnostics require both `COMPONENTA_LOCK_SRC` and `COMPONENTA_CLOCK_SRC`. The real Redis lease implementation and its Lua operations are unchanged.

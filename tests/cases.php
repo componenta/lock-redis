@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Componenta\Clock\ManualMonotonicClock;
+use Componenta\Clock\ManualSleeper;
 use Componenta\Lock\CapacityException;
 use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LeaseInterface;
@@ -131,13 +133,13 @@ return [
         $same(6, count($executor->calls));
     },
     'bounded waiting only retries confirmed contention' => static function (Closure $same): void {
-        $now = 0;
-        $waiter = new LockWaiter(1, static function () use (&$now): int { return $now; }, static function (int $ns) use (&$now): void { $now += $ns; });
+        $clock = new ManualMonotonicClock();
+        $waiter = new LockWaiter(1, $clock, new ManualSleeper($clock));
         $error = new IndeterminateLockException('Lost reply.');
         $executor = new ReplyExecutor([0, 0, $error]);
         $manager = new RedisLeaseManager($executor);
         $same($error, caught(static fn () => $waiter->acquireLeaseWithin($manager, 'key', 100, 10)));
-        $same(2_000_000, $now);
+        $same(2_000_000, $clock->nowNanoseconds());
         $same(3, count($executor->calls));
         foreach ($executor->calls as $call) {
             $same('100', $call['arguments'][2]);
