@@ -179,3 +179,7 @@ Development dependency commit `c9546489301b15015db0221c12418fde5a010ee3` pins Lo
 ## Unified Lock / Clock integration
 
 The exact unpublished Lock `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` and Clock `b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9` trees are installed in each driver, Redis-version, load and mutation job. Provisional Lock 2.0 and Clock 2.1 package metadata exists only in disposable CI checkouts. The existing bounded-wait composition test uses actual shared ManualMonotonicClock and ManualSleeper instead of obsolete timing closures. It retains the two-millisecond timeline, original indeterminate exception identity, three calls, and unchanged TTL. Isolated physical mutants and the php -n transport model receive both dependency source paths; no duplicate source or fake clock implementation is introduced. No Redis production source or Lua behavior changes. No release authorized.
+
+## Shared Clock fixture alignment
+
+The candidate Redis-version, driver-compatibility, load and mutation matrices pin Clock `728700c39c9524abb3e13b954aab1b21bdd35151` instead of `b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9` to exercise shared raw-reading validation and the integer fast path. The exact-source guards include MonotonicReading and MonotonicClock. The Lock core revision, native Redis implementation, Lua behavior, test cases and mutation settings are unchanged. Historical verification results remain attached to their original revisions. Acceptance requires a successful new CI run; no release is authorized.
