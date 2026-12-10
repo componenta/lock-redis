@@ -15,18 +15,32 @@ jobs:
       LOCK_REDIS_TEST_PORT: '16379'
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/lock
+          ref: f92456018d12ca9cb98e9e568e7b68e78d93d7d0
+          path: .integration-lock
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           extensions: redis, pcntl, mbstring
           tools: composer:v2
           coverage: ${{ matrix.php == '8.4' && matrix.redis == '7.4' && 'xdebug' || 'none' }}
+      - name: Configure exact unreleased Lock core in CI
+        run: |
+          set -euo pipefail
+          test "$(git -C .integration-lock rev-parse HEAD)" = "f92456018d12ca9cb98e9e568e7b68e78d93d7d0"
+          composer validate --strict
+          composer config --json repositories.unified-lock '{"type":"path","url":".integration-lock","options":{"symlink":false,"versions":{"componenta/lock":"1.1.0"}}}'
       - name: Validate manifest and install stable dependencies
         id: dependencies
         run: |
           set -euo pipefail
           composer validate --strict
           composer install --no-interaction --prefer-dist
+          cmp .integration-lock/src/LockKey.php vendor/componenta/lock/src/LockKey.php
+          cmp .integration-lock/src/MemoryLockManager.php vendor/componenta/lock/src/MemoryLockManager.php
           php -v
           php --ri redis
           composer show componenta/lock

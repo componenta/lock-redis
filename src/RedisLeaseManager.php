@@ -9,6 +9,7 @@ use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LeaseInterface;
 use Componenta\Lock\LeaseManagerInterface;
 use Componenta\Lock\LockException;
+use Componenta\Lock\LockKey;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\Redis\Internal\RedisLease;
 use InvalidArgumentException;
@@ -50,9 +51,7 @@ final class RedisLeaseManager implements LeaseManagerInterface
     public function tryAcquireLease(string $key, int $ttlMilliseconds, LockMode $mode = LockMode::Exclusive): ?LeaseInterface
     {
         $this->assertProcess();
-        if ($key === '' || strlen($key) > 512 || preg_match('/[\x00-\x1f\x7f]/', $key) === 1) {
-            throw new InvalidArgumentException('Lock key must contain 1–512 bytes without ASCII control characters.');
-        }
+        LockKey::validate($key);
         self::validateTtl($ttlMilliseconds);
         $redisKey = 'componenta:lock:v1:' . $this->namespace . ':' . bin2hex($key);
         try {

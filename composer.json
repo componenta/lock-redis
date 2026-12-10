@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.4",
         "php-64bit": "*",
-        "componenta/lock": "^1.0"
+        "componenta/lock": "^1.1"
     },
     "require-dev": {
         "ext-redis": "^6.1",

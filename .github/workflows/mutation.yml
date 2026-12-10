@@ -13,6 +13,12 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/lock
+          ref: f92456018d12ca9cb98e9e568e7b68e78d93d7d0
+          path: .integration-lock
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -24,9 +30,17 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends redis-server liblua5.4-0
           redis-server --version
+      - name: Configure exact unreleased Lock core in CI
+        run: |
+          set -euo pipefail
+          test "$(git -C .integration-lock rev-parse HEAD)" = "f92456018d12ca9cb98e9e568e7b68e78d93d7d0"
+          composer validate --strict
+          composer config --json repositories.unified-lock '{"type":"path","url":".integration-lock","options":{"symlink":false,"versions":{"componenta/lock":"1.1.0"}}}'
       - name: Install reviewed dependencies
         run: |
           composer install --no-interaction --prefer-dist
+          cmp .integration-lock/src/LockKey.php vendor/componenta/lock/src/LockKey.php
+          cmp .integration-lock/src/MemoryLockManager.php vendor/componenta/lock/src/MemoryLockManager.php
       - name: Generate and evaluate physical mutants
         run: python3 tools/mutation-audit.py
       - uses: actions/upload-artifact@v4
