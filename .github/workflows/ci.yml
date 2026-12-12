@@ -27,6 +27,12 @@ jobs:
           ref: 728700c39c9524abb3e13b954aab1b21bdd35151
           path: .integration-clock
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/redis
+          ref: 144fb985fa9409315061ca03ce3fbfbad48415b9
+          path: .integration-redis
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -41,6 +47,8 @@ jobs:
           composer config --json repositories.unified-lock '{"type":"path","url":".integration-lock","options":{"symlink":false,"versions":{"componenta/lock":"2.0.0"}}}'
           test "$(git -C .integration-clock rev-parse HEAD)" = "728700c39c9524abb3e13b954aab1b21bdd35151"
           composer config --json repositories.unified-clock '{"type":"path","url":".integration-clock","options":{"symlink":false,"versions":{"componenta/clock":"2.1.0"}}}'
+          test "$(git -C .integration-redis rev-parse HEAD)" = "144fb985fa9409315061ca03ce3fbfbad48415b9"
+          composer config --json repositories.unified-redis '{"type":"path","url":".integration-redis","options":{"symlink":false,"versions":{"componenta/redis":"1.0.0"}}}'
       - name: Validate manifest and install stable dependencies
         id: dependencies
         run: |
@@ -53,6 +61,7 @@ jobs:
           cmp .integration-clock/src/MonotonicReading.php vendor/componenta/clock/src/MonotonicReading.php
           cmp .integration-clock/src/MonotonicClock.php vendor/componenta/clock/src/MonotonicClock.php
           cmp .integration-clock/src/NativeSleeper.php vendor/componenta/clock/src/NativeSleeper.php
+          diff -qr .integration-redis/src vendor/componenta/redis/src
           php -v
           php --ri redis
           composer show componenta/lock

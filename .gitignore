@@ -7,3 +7,7 @@
 /coverage/
 
 /.mutation/
+
+/.integration-lock/
+/.integration-clock/
+/.integration-redis/
