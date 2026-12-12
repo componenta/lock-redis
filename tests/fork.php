@@ -5,7 +5,10 @@ declare(strict_types=1);
 use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LockException;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\Exception\RedisIndeterminateException;
 
 require __DIR__ . '/bootstrap.php';
 require __DIR__ . '/ReplyExecutor.php';
@@ -40,7 +43,7 @@ try {
     }
     echo "PASS inherited manager and handle reject all operations\n";
 
-    $failure = new IndeterminateLockException('Unconfirmed renewal.');
+    $failure = new RedisIndeterminateException('Unconfirmed renewal.');
     $executor = new ReplyExecutor([1, 1, 1, $failure]);
     $manager = new RedisLeaseManager($executor);
     $lost = $manager->tryAcquireLease('lost', 100);
@@ -48,7 +51,8 @@ try {
         throw new RuntimeException('Fixture release failed.');
     }
     $uncertain = $manager->tryAcquireLease('uncertain', 100);
-    if (caught(static fn () => $uncertain->renew(100)) !== $failure) {
+    $error = caught(static fn () => $uncertain->renew(100));
+    if ($error::class !== IndeterminateLockException::class || $error->getPrevious() !== $failure) {
         throw new RuntimeException('Fixture renewal did not preserve the error.');
     }
     $pid = pcntl_fork();
@@ -78,7 +82,7 @@ try {
         $executor = new class implements RedisScriptExecutorInterface {
             public bool $armed = false;
             public ?int $child = null;
-            public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
+            public function executeScript(RedisScript $script, array $keys, array $arguments, RedisOperationEffect $effect): string|int|array|null
             {
                 if ($this->armed) {
                     $this->armed = false;

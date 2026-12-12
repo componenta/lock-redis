@@ -24,9 +24,10 @@ REPORT = ROOT / ".mutation"
 PHP = os.environ.get("PHP_BINARY", "php")
 CORE = ROOT / "vendor/componenta/lock/src"
 CLOCK = ROOT / "vendor/componenta/clock/src"
+REDIS = ROOT / "vendor/componenta/redis/src"
 if not (CLOCK / "MonotonicReading.php").is_file():
     raise SystemExit("Install the real Clock dependency before auditing.")
-ENV = dict(os.environ, XDEBUG_MODE="off", COMPONENTA_LOCK_SRC=str(CORE), COMPONENTA_CLOCK_SRC=str(CLOCK))
+ENV = dict(os.environ, XDEBUG_MODE="off", COMPONENTA_LOCK_SRC=str(CORE), COMPONENTA_CLOCK_SRC=str(CLOCK), COMPONENTA_REDIS_SRC=str(REDIS))
 ENV.pop("LOCK_REDIS_TEST_PORT", None)
 SUMMARY = re.compile(r"^(\d+) cases, (\d+) failures$", re.M)
 LUA_FAULTS = [
@@ -152,7 +153,7 @@ def suite(work, language, baseline=False):
         tests += [
             ("portable", [PHP, "tests/run.php"], lambda s: SUMMARY.findall(s) == [(EXPECTED, "0")]),
             ("fork", [PHP, "tests/fork.php"], lambda s: s.count("PASS ") == 6),
-            ("transport-model", [PHP, "-n", "tests/transport-model.php"], lambda s: s.count("PASS ") == 10),
+            ("transport-model", [PHP, "tests/transport-model.php"], lambda s: s.count("PASS ") == 10),
         ]
     if language == "lua" or baseline:
         tests.append(("lua-model", ["python3", "tools/run-lua-model.py"],

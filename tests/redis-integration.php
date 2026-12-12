@@ -8,7 +8,8 @@ use Componenta\Lock\LockException;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\LockWaiter;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require __DIR__ . '/bootstrap.php';
 
@@ -56,8 +57,8 @@ function granted(?LeaseInterface $lease): LeaseInterface
 }
 $aClient = connection($port);
 $bClient = connection($port);
-$a = new RedisLeaseManager(new PhpRedisExecutor($aClient), $namespace);
-$b = new RedisLeaseManager(new PhpRedisExecutor($bClient), $namespace);
+$a = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($aClient)), $namespace);
+$b = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($bClient)), $namespace);
 $handles = [];
 try {
     $first = $handles[] = granted($a->tryAcquireLease('exclusive', 30_000));

@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
-use Componenta\Lock\IndeterminateLockException;
-use Componenta\Lock\LockException;
-use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\Exception\RedisIndeterminateException;
+use Componenta\Redis\Exception\RedisNotExecutedException;
+use Componenta\Redis\Exception\RedisReadFailedException;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require __DIR__ . '/bootstrap.php';
 
@@ -48,7 +51,7 @@ try {
             ['allowed_classes' => [PhpRedisExecutor::class]])] as $operation) {
         transportReject(LogicException::class, $operation);
     }
-    if ($executor->execute('return 1', 'unused', [], false) !== 1) {
+    if ((new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly) !== 1) {
         throw new RuntimeException('Ownership guard damaged valid transport.');
     }
     echo "PASS native executor rejects clone and serialization in both directions\n";
@@ -56,21 +59,21 @@ try {
     if (!$client->setOption(Redis::OPT_MAX_RETRIES, 1)) {
         throw new RuntimeException('Cannot set retry fixture.');
     }
-    transportReject(LockException::class, static fn () => $executor->execute('return 1', 'unused', [], false));
+    transportReject(RedisNotExecutedException::class, static fn () => (new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly));
     if (!$client->setOption(Redis::OPT_MAX_RETRIES, 0)
         || !$client->setOption(Redis::OPT_READ_TIMEOUT, 0.0000005)) {
         throw new RuntimeException('Cannot configure timeout fixture.');
     }
-    transportReject(LockException::class, static fn () => $executor->execute('return 1', 'unused', [], false));
+    transportReject(RedisNotExecutedException::class, static fn () => (new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly));
     if (!$client->setOption(Redis::OPT_READ_TIMEOUT, 1.0)
-        || $executor->execute('return 1', 'unused', [], false) !== 1) {
+        || (new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly) !== 1) {
         throw new RuntimeException('Corrected native configuration did not recover.');
     }
     echo "PASS native retry and timeout configuration checked on every dispatch\n";
 
     $client->close();
-    transportReject(LockException::class, static fn () => $executor->execute('return 1', 'unused', [], false));
-    transportReject(LockException::class, static fn () => new PhpRedisExecutor($client));
+    transportReject(RedisNotExecutedException::class, static fn () => (new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly));
+    transportReject(RedisNotExecutedException::class, static fn () => new PhpRedisExecutor($client));
     if ($client->isConnected()) {
         throw new RuntimeException('Preflight reopened the disconnected native client.');
     }
@@ -83,9 +86,9 @@ foreach ([false, true] as $mutating) {
     $client = transportClient($port);
     try {
         $executor = new PhpRedisExecutor($client);
-        transportReject($mutating ? IndeterminateLockException::class : LockException::class,
-            static fn () => $executor->execute("return 'unexpected'", 'unused', [], $mutating));
-        transportReject(LockException::class, static fn () => $executor->execute('return 1', 'unused', [], false));
+        transportReject($mutating ? RedisIndeterminateException::class : RedisReadFailedException::class,
+            static fn () => (new RedisScriptExecutor($executor))->executeScript(new RedisScript("return 'unexpected'"), ['unused'], [], $mutating ? RedisOperationEffect::MayMutate : RedisOperationEffect::ReadOnly));
+        transportReject(RedisNotExecutedException::class, static fn () => (new RedisScriptExecutor($executor))->executeScript(new RedisScript('return 1'), ['unused'], [], RedisOperationEffect::ReadOnly));
     } finally {
         if ($client->isConnected()) { $client->close(); }
     }

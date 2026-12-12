@@ -12,6 +12,11 @@ use Componenta\Lock\LockException;
 use Componenta\Lock\LockKey;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\Redis\Internal\RedisLease;
+use Componenta\Redis\Exception\RedisNotExecutedException;
+use Componenta\Redis\RedisKeyspace;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
 use InvalidArgumentException;
 use LogicException;
 use Throwable;
@@ -22,7 +27,8 @@ final class RedisLeaseManager implements LeaseManagerInterface
     public const int MAX_TTL_MILLISECONDS = 604_800_000;
     public const int MAX_SHARED_OWNERS = 1024;
 
-    private readonly string $script;
+    private readonly RedisScript $script;
+    private readonly RedisKeyspace $keyspace;
     private readonly int $pid;
     private bool $busy = false;
 
@@ -45,7 +51,8 @@ final class RedisLeaseManager implements LeaseManagerInterface
         if ($script === false || $script === '') {
             throw new LockException('Cannot load the Redis lease script.');
         }
-        $this->script = $script;
+        $this->script = new RedisScript($script);
+        $this->keyspace = new RedisKeyspace('componenta:lock:v1:' . $namespace);
     }
 
     public function tryAcquireLease(string $key, int $ttlMilliseconds, LockMode $mode = LockMode::Exclusive): ?LeaseInterface
@@ -53,7 +60,7 @@ final class RedisLeaseManager implements LeaseManagerInterface
         $this->assertProcess();
         LockKey::validate($key);
         self::validateTtl($ttlMilliseconds);
-        $redisKey = 'componenta:lock:v1:' . $this->namespace . ':' . bin2hex($key);
+        $redisKey = $this->keyspace->key(bin2hex($key));
         try {
             $member = ($mode === LockMode::Exclusive ? 'x:' : 's:') . bin2hex(random_bytes(32));
         } catch (Throwable $error) {
@@ -97,9 +104,14 @@ final class RedisLeaseManager implements LeaseManagerInterface
         $this->busy = true;
         try {
             try {
-                $reply = $this->executor->execute($this->script, $key, [$operation, $member, (string) $ttl], $mutating);
-            } catch (LockException $error) {
-                throw $error;
+                $reply = $this->executor->executeScript(
+                    $this->script,
+                    [$key],
+                    [$operation, $member, (string) $ttl],
+                    $mutating ? RedisOperationEffect::MayMutate : RedisOperationEffect::ReadOnly,
+                );
+            } catch (RedisNotExecutedException $error) {
+                throw new LockException('Redis operation was not executed.', previous: $error);
             } catch (Throwable $error) {
                 throw $mutating
                     ? new IndeterminateLockException('Redis mutation outcome is unknown.', previous: $error)

@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LockException;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
 
 require_once __DIR__ . '/ReplyExecutor.php';
 
@@ -21,7 +23,7 @@ return [
             return 1;
         }) implements RedisScriptExecutorInterface {
             public function __construct(private readonly Closure $run) {}
-            public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
+            public function executeScript(RedisScript $script, array $keys, array $arguments, RedisOperationEffect $effect): string|int|array|null
             {
                 return ($this->run)();
             }

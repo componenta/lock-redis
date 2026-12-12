@@ -6,7 +6,8 @@ use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LeaseInterface;
 use Componenta\Lock\LockException;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require __DIR__ . '/bootstrap.php';
 
@@ -82,8 +83,8 @@ foreach (['acquire', 'renew', 'release', 'held'] as $target) {
         }
         $direct = netClient($port);
         $proxied = netClient((int) trim($ready));
-        $manager = new RedisLeaseManager(new PhpRedisExecutor($proxied), $namespace);
-        $observer = new RedisLeaseManager(new PhpRedisExecutor($direct), $namespace);
+        $manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($proxied)), $namespace);
+        $observer = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($direct)), $namespace);
 
         if ($target === 'acquire') {
             netFailure(IndeterminateLockException::class, static fn () => $manager->tryAcquireLease('lease', 30_000));

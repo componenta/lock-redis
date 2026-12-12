@@ -6,7 +6,8 @@ use Componenta\Lock\IndeterminateLockException;
 use Componenta\Lock\LeaseInterface;
 use Componenta\Lock\LockException;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require dirname(__DIR__, 2) . '/tests/bootstrap.php';
 
@@ -64,8 +65,8 @@ $key = $prefix . bin2hex('lease');
 $subject = nativeClient((int) $portText);
 $direct = nativeClient((int) $portText);
 try {
-    $manager = new RedisLeaseManager(new PhpRedisExecutor($subject), $namespace);
-    $observer = new RedisLeaseManager(new PhpRedisExecutor($direct), $namespace);
+    $manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($subject)), $namespace);
+    $observer = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($direct)), $namespace);
     $lease = $target === 'acquire' ? null : nativeGrant($manager->tryAcquireLease('lease', 60_000));
     $expiry = $target === 'acquire' ? null : $direct->rawCommand('PEXPIRETIME', $key);
     if ($lease !== null && (!is_int($expiry) || $expiry <= 0)) {

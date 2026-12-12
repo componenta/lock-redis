@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
-use Componenta\Lock\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
 
 /** Controlled external Redis boundary; no claim about server behavior. */
 final class ReplyExecutor implements RedisScriptExecutorInterface
@@ -11,9 +13,9 @@ final class ReplyExecutor implements RedisScriptExecutorInterface
 
     public function __construct(private array $replies) {}
 
-    public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
+    public function executeScript(RedisScript $script, array $keys, array $arguments, RedisOperationEffect $effect): string|int|array|null
     {
-        $this->calls[] = ['key' => $key, 'arguments' => $arguments, 'mutating' => $mutating];
+        $this->calls[] = ['key' => $keys[0], 'arguments' => $arguments, 'mutating' => $effect === RedisOperationEffect::MayMutate];
         if ($this->replies === []) {
             throw new LogicException('Unexpected Redis call.');
         }

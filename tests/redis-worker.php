@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 use Componenta\Lock\LockWaiter;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require __DIR__ . '/bootstrap.php';
 $port = (int) $argv[1];
@@ -14,7 +15,7 @@ $client = new Redis();
 if (!$client->connect('127.0.0.1', $port, 1.0, null, 0, 1.0) || !$client->setOption(Redis::OPT_MAX_RETRIES, 0)) {
     throw new RuntimeException('Cannot configure worker connection.');
 }
-$manager = new RedisLeaseManager(new PhpRedisExecutor($client), $namespace);
+$manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($client)), $namespace);
 $waiter = new LockWaiter(1);
 for ($i = 0; $i < 100; ++$i) {
     $lease = $waiter->acquireLeaseWithin($manager, 'counter', 60_000, 10_000);

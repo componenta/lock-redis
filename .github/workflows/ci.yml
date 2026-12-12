@@ -84,7 +84,7 @@ jobs:
           fixture="$RUNNER_TEMP/lock-transport-model"
           mkdir -p "$fixture"
           cp -R src tests resources "$fixture/"
-          COMPONENTA_LOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/lock/src" COMPONENTA_CLOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/clock/src" php -n "$fixture/tests/transport-model.php"
+          COMPONENTA_LOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/lock/src" COMPONENTA_CLOCK_SRC="$GITHUB_WORKSPACE/vendor/componenta/clock/src" COMPONENTA_REDIS_SRC="$GITHUB_WORKSPACE/vendor/componenta/redis/src" php "$fixture/tests/transport-model.php"
       - name: Lua command model
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && matrix.php == '8.4' && matrix.redis == '7.0' }}
         run: |

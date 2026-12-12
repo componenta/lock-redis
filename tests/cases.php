@@ -11,14 +11,18 @@ use Componenta\Lock\LockException;
 use Componenta\Lock\LockWaiter;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\RedisOperationEffect;
+use Componenta\Redis\RedisScript;
+use Componenta\Redis\RedisScriptExecutorInterface;
+use Componenta\Redis\Exception\RedisIndeterminateException;
+use Componenta\Redis\Exception\RedisNotExecutedException;
 
 require_once __DIR__ . '/ReplyExecutor.php';
 
 return [
     'confirmed acquisition returns a lease for the exact key and mode' => static function (Closure $same): void {
         $executor = new class implements RedisScriptExecutorInterface {
-            public function execute(string $script, string $key, array $arguments, bool $mutating): mixed
+            public function executeScript(RedisScript $script, array $keys, array $arguments, RedisOperationEffect $effect): string|int|array|null
             {
                 return 1;
             }
@@ -106,15 +110,17 @@ return [
     },
     'unconfirmed release or renewal permanently poisons only that handle' => static function (Closure $same): void {
         foreach (['release', 'renew'] as $operation) {
-            $failure = new IndeterminateLockException('Lost reply.');
+            $failure = new RedisIndeterminateException('Lost reply.');
             $executor = new ReplyExecutor([1, $failure, 1, 1]);
             $manager = new RedisLeaseManager($executor);
             $lease = $manager->tryAcquireLease('key', 10);
-            $same($failure, caught(static fn () => $operation === 'renew' ? $lease->renew(20) : $lease->release()));
+            $domainFailure = caught(static fn () => $operation === 'renew' ? $lease->renew(20) : $lease->release());
+            $same(IndeterminateLockException::class, $domainFailure::class);
+            $same($failure, $domainFailure->getPrevious());
             foreach ([$lease->release(...), $lease->isHeld(...), static fn () => $lease->renew(10)] as $attempt) {
                 $error = caught($attempt);
                 $same(IndeterminateLockException::class, $error::class);
-                $same($failure, $error->getPrevious());
+                $same($domainFailure, $error->getPrevious());
             }
             $same(2, count($executor->calls));
             $next = $manager->tryAcquireLease('other', 100);
@@ -122,10 +128,12 @@ return [
         }
     },
     'confirmed nonexecution and read failure do not poison a handle' => static function (Closure $same): void {
-        $failure = new LockException('Not sent.');
+        $failure = new RedisNotExecutedException('Not sent.');
         $executor = new ReplyExecutor([1, $failure, false, 1, 1, 1]);
         $lease = (new RedisLeaseManager($executor))->tryAcquireLease('key', 10);
-        $same($failure, caught(static fn () => $lease->renew(20)));
+        $domainFailure = caught(static fn () => $lease->renew(20));
+        $same(LockException::class, $domainFailure::class);
+        $same($failure, $domainFailure->getPrevious());
         $same(LockException::class, caught($lease->isHeld(...))::class);
         $same(true, $lease->isHeld());
         $same(true, $lease->renew(20));
@@ -135,10 +143,12 @@ return [
     'bounded waiting only retries confirmed contention' => static function (Closure $same): void {
         $clock = new ManualMonotonicClock();
         $waiter = new LockWaiter(1, $clock, new ManualSleeper($clock));
-        $error = new IndeterminateLockException('Lost reply.');
+        $error = new RedisIndeterminateException('Lost reply.');
         $executor = new ReplyExecutor([0, 0, $error]);
         $manager = new RedisLeaseManager($executor);
-        $same($error, caught(static fn () => $waiter->acquireLeaseWithin($manager, 'key', 100, 10)));
+        $domainFailure = caught(static fn () => $waiter->acquireLeaseWithin($manager, 'key', 100, 10));
+        $same(IndeterminateLockException::class, $domainFailure::class);
+        $same($error, $domainFailure->getPrevious());
         $same(2_000_000, $clock->nowNanoseconds());
         $same(3, count($executor->calls));
         foreach ($executor->calls as $call) {

@@ -5,7 +5,8 @@ declare(strict_types=1);
 use Componenta\Lock\LeaseInterface;
 use Componenta\Lock\LockMode;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 require __DIR__ . '/bootstrap.php';
 
@@ -61,7 +62,7 @@ try {
     $runId = recoveryRunId($client);
     if ($phase === 'seed') {
         $namespace = 'recovery-' . bin2hex(random_bytes(16));
-        $manager = new RedisLeaseManager(new PhpRedisExecutor($client), $namespace);
+        $manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($client)), $namespace);
         $exclusive = recoveryGrant($manager->tryAcquireLease('exclusive', 180_000));
         $long = recoveryGrant($manager->tryAcquireLease('mixed', 180_000, LockMode::Shared));
         $short = recoveryGrant($manager->tryAcquireLease('mixed', 180_000, LockMode::Shared));
@@ -94,7 +95,7 @@ try {
         || !is_string($data['runId']) || $data['runId'] === $runId) {
         throw new RuntimeException('Expected a restarted server and a valid isolated namespace.');
     }
-    $manager = new RedisLeaseManager(new PhpRedisExecutor($client), $namespace);
+    $manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($client)), $namespace);
     $keyPrefix = 'componenta:lock:v1:' . $namespace . ':';
     try {
         foreach (['exclusive', 'mixed', 'renewed'] as $key) {
