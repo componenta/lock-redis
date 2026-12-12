@@ -11,3 +11,5 @@
 /.integration-lock/
 /.integration-clock/
 /.integration-redis/
+/.integration-lock-baseline/
+/lock-redis-migration-benchmark.json

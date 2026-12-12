@@ -10,7 +10,7 @@ permissions:
 jobs:
   load:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       LOCK_REDIS_TEST_PORT: '16379'
     steps:
@@ -32,6 +32,12 @@ jobs:
           repository: componenta/redis
           ref: 144fb985fa9409315061ca03ce3fbfbad48415b9
           path: .integration-redis
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: componenta/lock-redis
+          ref: 1bb40a0d4fc7241651c9971b9b5057132767fdb1
+          path: .integration-lock-baseline
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -70,6 +76,17 @@ jobs:
           docker exec lock-redis-load redis-cli ping | grep -qx PONG
           docker exec lock-redis-load redis-server --version
           php -v
+      - name: Compare exact pre-migration and shared Redis transport
+        run: |
+          test "$(git -C .integration-lock-baseline rev-parse HEAD)" = "1bb40a0d4fc7241651c9971b9b5057132767fdb1"
+          cmp .integration-lock-baseline/resources/lease.lua resources/lease.lua
+          php --ri redis
+          python3 benchmarks/compare-redis-migration.py lock-redis-migration-benchmark.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-redis-migration-benchmark
+          path: lock-redis-migration-benchmark.json
+          retention-days: 30
       - name: Operation latency and throughput
         run: php benchmarks/latency.php
       - name: Mixed-mode contention and exclusion oracle
