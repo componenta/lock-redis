@@ -14,7 +14,8 @@
         "ext-redis": "^6.1",
         "infection/infection": "^0.35.14",
         "pestphp/pest": "^4.0",
-        "phpstan/phpstan": "^2.1"
+        "phpstan/phpstan": "^2.1",
+        "predis/predis": "^3.8"
     },
     "suggest": {
         "ext-redis": "Optional shared componenta/redis PhpRedisExecutor requires phpredis >=6.1 <7.0 on a compatible PHP runtime."
@@ -35,6 +36,7 @@
         "test": "@php tests/run.php",
         "test:pest": "@php vendor/bin/pest",
         "test:redis": "@php tests/redis-integration.php",
+        "test:redis-predis": "@php vendor/bin/pest integration/PredisLeaseTest.php --fail-on-empty-test-suite",
         "test:redis-acl": "@php tests/redis-acl.php",
         "test:redis-network": "@php tests/redis-network.php",
         "test:redis-recovery": "@php tests/redis-recovery.php",

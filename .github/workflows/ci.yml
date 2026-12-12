@@ -110,6 +110,9 @@ jobs:
       - name: Real Redis contracts and concurrency
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis
+      - name: Shared Predis and native lease interoperability
+        if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
+        run: composer test:redis-predis
       - name: Real Redis ACL regressions
         if: ${{ !cancelled() && steps.redis.outcome == 'success' }}
         run: composer test:redis-acl

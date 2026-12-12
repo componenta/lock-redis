@@ -36,6 +36,26 @@ if ($lease !== null) {
 
 The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure connection and read timeouts in the finite range 0.001–2,147,482 seconds and zero command retries. The shared executor rejects disconnected clients, non-atomic modes and nonzero retry configuration before consulting phpredis getters that may open a connection. It repeats validation before dispatch. The timeout bounds avoid truncation to zero and PHP's signed millisecond poll overflow; actual timing remains platform-dependent. Exclusive use and nonpersistent construction remain caller responsibilities. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. The shared native transport also checks the consumed receive-byte delta against the canonical RESP integer frame length: phpredis can otherwise return an integer from a line truncated before CRLF. This assumes a dedicated connection to a trusted Redis server; it is not validation of arbitrary malicious RESP bytes. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
 
+### Using Predis
+
+With `predis/predis:^3.8` installed, supply the shared `PredisExecutor` through
+the same script bridge:
+
+```php
+$executor = new Componenta\Redis\Transport\PredisExecutor([
+    'host' => '127.0.0.1',
+    'port' => 6379,
+    'timeout' => 1.0,
+    'read_write_timeout' => 1.0,
+]);
+$manager = new RedisLeaseManager(new RedisScriptExecutor($executor), 'orders');
+```
+
+This executor owns its connection. Call `$executor->close()` after finishing
+all leases and manager operations. Predis and native managers using the same
+primary, database and namespace share the same lease state; the deployment
+requirements below apply to both transports.
+
 ## Contract
 
 - Both shared and exclusive modes are supported. Independent clients using the same primary, database and namespace coordinate on exact keys. Multiple shared owners coexist; an exclusive owner is alone. A lease is not reentrant and cannot be upgraded.
@@ -78,6 +98,7 @@ Real integration tests require phpredis 6.1+ (6.x) and a disposable local Redis 
 docker run --rm -p 127.0.0.1:16379:6379 redis:7.4 redis-server --save '' --appendonly no --maxmemory-policy noeviction
 # In a separate shell, after the test instance is ready:
 LOCK_REDIS_TEST_PORT=16379 composer test:redis
+LOCK_REDIS_TEST_PORT=16379 composer test:redis-predis
 # Only on the disposable instance, with an ACL administrator as the default user:
 LOCK_REDIS_TEST_PORT=16379 composer test:redis-acl
 LOCK_REDIS_TEST_PORT=16379 composer test:redis-network

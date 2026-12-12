@@ -6,6 +6,15 @@
 
 ## Установка
 
+Для Predis установите `predis/predis:^3.8` и передайте общий `PredisExecutor`
+через `RedisScriptExecutor`, как показано в [примере подключения](README.md#using-predis).
+Менеджеры Predis и PhpRedis с одним primary, базой и пространством имён работают
+с общими блокировками. После завершения работы освободите аренды и закройте
+принадлежащее Predis executor соединение через `close()`.
+
+Отдельная проверка взаимодействия транспортов запускается командой
+`LOCK_REDIS_TEST_PORT=16379 composer test:redis-predis` на одноразовом локальном Redis.
+
 ```sh
 composer require componenta/lock-redis
 ```

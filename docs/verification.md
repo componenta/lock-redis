@@ -257,4 +257,50 @@ mutation harness. That extension followed the observed RED/GREEN sequence;
 it is not represented as an additional historical RED. Remote coverage,
 mutation, native-driver and server matrices remain separate evidence.
 Only `refactor/unify-lock-contracts` is changed; Lua, stored key bytes and
-the exact shared Redis source pin `5b6419b` are unchanged.
+the exact shared Redis source pin `5b6419b` are unchanged. Published correction
+`adf71482d3b10571eab08b0ac83389615f46702e` passed
+[six compatibility jobs](https://github.com/componenta/lock-redis/actions/runs/48986212274),
+[three native-driver jobs](https://github.com/componenta/lock-redis/actions/runs/48986212298),
+[mutation](https://github.com/componenta/lock-redis/actions/runs/48986212250) and
+[load](https://github.com/componenta/lock-redis/actions/runs/48986212241).
+Its adapter mutation result is 117/122 PHP mutants detected (95.90%) and
+20/20 named Lua faults; executable PHP line coverage is 105/111 (94.59%).
+
+## Predis and native lease interoperability — 2026-12-12
+
+The shared script contract already permits a Predis binding, but the consumer's
+real-server checks exercised only its native binding. The new explicit
+`composer test:redis-predis` profile composes real RedisLeaseManager,
+RedisScriptExecutor and PredisExecutor/PhpRedisExecutor instances on independent
+connections to the same disposable primary and random namespace. Production
+PHP, Lua, stored keys and the shared Redis source pin are unchanged.
+
+Ten public scenarios exercise both transport directions: exclusive ownership
+and renewal, shared-reader exclusion of writers, distinct textual/binary keys,
+and stale renewal or release after the other transport acquires a successor.
+The expired handle is not inspected before the stale mutation, so the final
+case reaches the real server rather than relying on a previously marked local
+loss. Assertions use lease methods and acquisition results; they do not depend
+on private tokens, Redis fields or client-library internals.
+
+The fixture tracks every granted handle, releases it before closing connections,
+and uses bounded TTLs. No global key flush is used. It lives in `integration/`
+and is selected explicitly, preserving the existing offline default Pest suite.
+Predis is a development-only dependency. The existing six PHP 8.4/8.5 and
+Redis 7.0/7.4/8.4 CI combinations run the new profile after Redis is ready.
+
+| Local acceptance | Observed result |
+| --- | --- |
+| Mixed Predis/native profile | 10 tests / 64 assertions, no skips |
+| Existing default Pest suite | 26 tests / 199 assertions |
+| Portable contracts | 16 cases, zero failures |
+| PHPStan MAX and strict Composer validation | Passed |
+| Dependency identity | All 20 shared Redis source files match the reviewed pin; all 679 installed Predis source files match the existing Queue 3.8.0 fixture |
+
+Runtime: PHP 8.5.13, Redis 7.4.2, phpredis 6.3.0 and Predis 3.8.0. Local
+installation added only Predis 3.8.0 and its PSR HTTP Message 2.0 dependency;
+existing installed dependency versions did not change. Independent review
+found no blocker in fixture ownership, cleanup, dataset directions or CI
+placement. This closes an integration evidence gap; it is not a production
+bug fix or a historical RED/GREEN claim. The consumer's existing native fault,
+driver, load and custom mutation profiles retain their separate scopes.
