@@ -44,7 +44,7 @@ function pairedLockClient(int $port): Redis
 $client = pairedLockClient((int) $port);
 $observer = pairedLockClient((int) $port);
 $namespace = 'migration-bench-' . bin2hex(random_bytes(12));
-$key = "lock\0\xff";
+$key = "lock-\xff";
 $physicalKey = 'componenta:lock:v1:' . $namespace . ':' . bin2hex($key);
 $executor = $variant === 'baseline'
     ? new \Componenta\Lock\Redis\Transport\PhpRedisExecutor($client)

@@ -15,11 +15,16 @@ SAMPLES = 300
 
 def run(variant, owners):
     source = ROOT / (".integration-lock-baseline/src" if variant == "baseline" else "src")
-    row = json.loads(subprocess.run(
+    result = subprocess.run(
         ["php", str(ROOT / "benchmarks/redis-migration-roundtrip.php"),
          variant, str(source), str(owners), str(SAMPLES)],
-        check=True, capture_output=True, text=True, timeout=120, cwd=ROOT,
-    ).stdout)
+        capture_output=True, text=True, timeout=120, cwd=ROOT,
+    )
+    if result.returncode != 0:
+        print(result.stderr, file=sys.stderr)
+        print(result.stdout, file=sys.stderr)
+        raise RuntimeError(f'Benchmark worker failed: {variant}, {owners}, exit {result.returncode}')
+    row = json.loads(result.stdout)
     if row["variant"] != variant or row["profile"] != owners:
         raise RuntimeError("Unexpected benchmark identity")
     for field in FIELDS:
