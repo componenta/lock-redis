@@ -110,7 +110,7 @@ final class RedisLeaseManager implements LeaseManagerInterface
                     [$operation, $member, (string) $ttl],
                     $mutating ? RedisOperationEffect::MayMutate : RedisOperationEffect::ReadOnly,
                 );
-            } catch (RedisNotExecutedException $error) {
+            } catch (RedisNotExecutedException|InvalidArgumentException $error) {
                 throw new LockException('Redis operation was not executed.', previous: $error);
             } catch (Throwable $error) {
                 throw $mutating

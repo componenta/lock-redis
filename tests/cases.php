@@ -128,17 +128,18 @@ return [
         }
     },
     'confirmed nonexecution and read failure do not poison a handle' => static function (Closure $same): void {
-        $failure = new RedisNotExecutedException('Not sent.');
-        $executor = new ReplyExecutor([1, $failure, false, 1, 1, 1]);
-        $lease = (new RedisLeaseManager($executor))->tryAcquireLease('key', 10);
-        $domainFailure = caught(static fn () => $lease->renew(20));
-        $same(LockException::class, $domainFailure::class);
-        $same($failure, $domainFailure->getPrevious());
-        $same(LockException::class, caught($lease->isHeld(...))::class);
-        $same(true, $lease->isHeld());
-        $same(true, $lease->renew(20));
-        $same(true, $lease->release());
-        $same(6, count($executor->calls));
+        foreach ([new RedisNotExecutedException('Not sent.'), new InvalidArgumentException('Operation configuration rejected before dispatch.')] as $failure) {
+            $executor = new ReplyExecutor([1, $failure, false, 1, 1, 1]);
+            $lease = (new RedisLeaseManager($executor))->tryAcquireLease('key', 10);
+            $domainFailure = caught(static fn () => $lease->renew(20));
+            $same(LockException::class, $domainFailure::class);
+            $same($failure, $domainFailure->getPrevious());
+            $same(LockException::class, caught($lease->isHeld(...))::class);
+            $same(true, $lease->isHeld());
+            $same(true, $lease->renew(20));
+            $same(true, $lease->release());
+            $same(6, count($executor->calls));
+        }
     },
     'bounded waiting only retries confirmed contention' => static function (Closure $same): void {
         $clock = new ManualMonotonicClock();

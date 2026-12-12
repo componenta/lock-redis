@@ -81,8 +81,47 @@ test('neutral transport errors become the correct Lock domain failure with the o
         ->and($caught->getPrevious())->toBe($failure);
 })->with([
     'definitely not executed' => [new RedisNotExecutedException('Not sent.'), false, LockException::class],
+    'local acquisition refusal' => [new InvalidArgumentException('Operation configuration rejected before dispatch.'), false, LockException::class],
     'indeterminate mutation' => [new RedisIndeterminateException('Lost reply.'), false, IndeterminateLockException::class],
     'unexpected read failure on mutation' => [new RedisReadFailedException('Unexpected classification.'), false, IndeterminateLockException::class],
     'failed inspection' => [new RedisReadFailedException('Read failed.'), true, LockException::class],
     'definite inspection failure' => [new RedisNotExecutedException('Not sent.'), true, LockException::class],
+    'local inspection refusal' => [new InvalidArgumentException('Operation configuration rejected before dispatch.'), true, LockException::class],
 ]);
+
+test('a definite local Redis refusal leaves an acquired lease available for explicit recovery', function (string $operation): void {
+    $failure = new InvalidArgumentException('Operation configuration rejected before dispatch.');
+    $transport = new class($failure) implements RedisScriptExecutorInterface {
+        public int $calls = 0;
+
+        public function __construct(private readonly InvalidArgumentException $failure) {}
+
+        public function executeScript(RedisScript $script, array $keys, array $arguments, RedisOperationEffect $effect): int
+        {
+            if (++$this->calls === 2) {
+                throw $this->failure;
+            }
+
+            return 1;
+        }
+    };
+    $lease = (new RedisLeaseManager($transport))->tryAcquireLease('key', 100);
+    expect($lease)->not->toBeNull();
+
+    $observed = null;
+    try {
+        $operation === 'renew' ? $lease->renew(150) : $lease->release();
+    } catch (LockException $error) {
+        $observed = $error;
+    }
+
+    expect($observed)->not->toBeNull()
+        ->and($observed::class)->toBe(LockException::class)
+        ->and($observed->getPrevious())->toBe($failure)
+        ->and($transport->calls)->toBe(2)
+        ->and($lease->isHeld())->toBeTrue()
+        ->and($lease->renew(200))->toBeTrue()
+        ->and($lease->release())->toBeTrue()
+        ->and($lease->release())->toBeFalse()
+        ->and($transport->calls)->toBe(5);
+})->with(['renew', 'release']);

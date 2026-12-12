@@ -221,3 +221,40 @@ All four CI workflows now pin `componenta/redis` at `5b6419b56e24c0f20a1b9b9a358
 Local candidate acceptance at consumer `e8e3840`: PHP 8.5.13, phpredis 6.3.0 and disposable Redis 7.4.2; 22 Pest tests / 166 assertions, 16 portable cases, process isolation, real concurrent lease operations, ACL/configuration and all 24 transport regressions passed, with PHPStan MAX and platform requirements. Installed Redis source was compared by SHA-256, including RedisKeyspace `3583f87d162d9fcda627659bd6f2802a9e0b486bd117c31abc89cba5568f7c07`. Full native-driver and server matrices continue in existing CI.
 
 An isolated performance comparison kept this consumer/transport fixed and changed only the loaded keyspace class. Five alternating pairs completed 3,000 measured acquire/held/renew/release cycles (12,000 operations); lease and cleanup checks passed. Median paired mean cycle ratio was 0.9351, with range 0.4736–1.2744. The environment is too noisy to establish a complete operation speedup; the central package's key-assembly microbenchmark is a separate measurement. No main merge or release.
+
+## Preserve shared Redis local-refusal semantics — 2026-12-12
+
+The shared `RedisScriptExecutorInterface` explicitly guarantees that its
+`InvalidArgumentException` occurs before dispatch. The migration caught this
+exception as an arbitrary `Throwable`, incorrectly reporting an indeterminate
+mutation. After a refused renewal or release, that classification permanently
+invalidated the otherwise usable lease handle.
+
+`RedisLeaseManager` now handles this declared pre-dispatch failure together
+with `RedisNotExecutedException`: it raises an ordinary `LockException` and
+preserves the original cause. Local namespace/key/TTL validation remains at
+its existing boundary. Unexpected failures after possible execution retain
+the conservative indeterminate classification. The change adds no replay.
+
+| Local evidence on PHP 8.5.13 | Result |
+| --- | --- |
+| Prior migration-test baseline | 6 passed / 27 assertions |
+| New public regressions before production change | 3 failed, 7 passed / 38 assertions; acquisition, renewal and release returned the wrong exact exception class |
+| The same assertions after the one-line catch correction | 10 passed / 53 assertions |
+| Final Pest suite | 26 passed / 199 assertions |
+| Portable contracts and PHPStan MAX | 16 cases, zero failures; no analysis errors |
+| Disposable Redis 7.4.2 / phpredis 6.3.0 | Real lease operations, process isolation, ACL/configuration, existing 24 transport regressions and platform checks passed |
+
+The tests use the approved external script-execution boundary with real
+manager/lease objects. They verify the original cause, no automatic extra
+attempt, retained ownership capability after a definite refusal, successful
+explicit recovery and terminal release behavior. A read-only refusal is a
+passing control on both old and new implementations.
+
+The existing portable non-execution case was also extended to this declared
+exception type, so the same public guarantee enters the separate custom
+mutation harness. That extension followed the observed RED/GREEN sequence;
+it is not represented as an additional historical RED. Remote coverage,
+mutation, native-driver and server matrices remain separate evidence.
+Only `refactor/unify-lock-contracts` is changed; Lua, stored key bytes and
+the exact shared Redis source pin `5b6419b` are unchanged.
