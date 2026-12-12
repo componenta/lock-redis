@@ -1,8 +1,8 @@
 # Componenta Lock — Redis adapter
 
-Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The optional transport supports phpredis 6.1+ within the 6.x series, on a compatible PHP runtime; custom synchronous transports can implement `RedisScriptExecutorInterface`.
+Atomic shared and exclusive renewable leases for PHP 8.4+ (64-bit) and Redis 7.0+. Implements `Componenta\Lock\LeaseManagerInterface`, including `LockWaiter` compatibility. The core package remains independent of Redis. The transport is supplied by `componenta/redis`. Its optional PhpRedisExecutor supports phpredis 6.1+ within 6.x. Custom transports must implement `Componenta\Redis\RedisScriptExecutorInterface` and satisfy the single-primary, integer reply and no-replay contract.
 
-The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs/47893911148) passed on Redis 7.0.15, 7.4.12 and 8.4.9 with PHP 8.4.28 and 8.5.13 and phpredis 6.3.0. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
+The [shared Redis migration CI matrix](https://github.com/componenta/lock-redis/actions/runs/48967259058) passed all six combinations of PHP 8.4/8.5 and Redis 7.0/7.4/8.4. See the [verification record](docs/verification.md) for tested behavior and remaining gates. [Русский обзор](README.ru.md).
 
 ## Usage
 
@@ -10,7 +10,8 @@ The [real Redis CI matrix](https://github.com/componenta/lock-redis/actions/runs
 use Componenta\Lock\LockMode;
 use Componenta\Lock\LockWaiter;
 use Componenta\Lock\Redis\RedisLeaseManager;
-use Componenta\Lock\Redis\Transport\PhpRedisExecutor;
+use Componenta\Redis\RedisScriptExecutor;
+use Componenta\Redis\Transport\PhpRedisExecutor;
 
 // Dedicated nonpersistent connection to the sole authoritative primary.
 $redis = new Redis();
@@ -18,7 +19,7 @@ if (!$redis->connect('127.0.0.1', 6379, 1.0, null, 0, 1.0)
     || !$redis->setOption(Redis::OPT_MAX_RETRIES, 0)) {
     throw new RuntimeException('Cannot configure Redis');
 }
-$manager = new RedisLeaseManager(new PhpRedisExecutor($redis), 'orders');
+$manager = new RedisLeaseManager(new RedisScriptExecutor(new PhpRedisExecutor($redis)), 'orders');
 $lease = (new LockWaiter())->acquireLeaseWithin(
     $manager, 'order:42', ttlMilliseconds: 5_000, waitMilliseconds: 200,
     mode: LockMode::Exclusive,
@@ -33,7 +34,7 @@ if ($lease !== null) {
 }
 ```
 
-The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure connection and read timeouts in the finite range 0.001–2,147,482 seconds and zero command retries. The included executor rejects disconnected clients, non-atomic modes and nonzero retry configuration before consulting phpredis getters that may open a connection. It repeats validation before dispatch. The timeout bounds avoid truncation to zero and PHP's signed millisecond poll overflow; actual timing remains platform-dependent. Exclusive use and nonpersistent construction remain caller responsibilities. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. The native transport also checks the consumed receive-byte delta against the canonical RESP integer frame length: phpredis can otherwise return an integer from a line truncated before CRLF. This assumes a dedicated connection to a trusted Redis server; it is not validation of arbitrary malicious RESP bytes. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
+The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure connection and read timeouts in the finite range 0.001–2,147,482 seconds and zero command retries. The shared executor rejects disconnected clients, non-atomic modes and nonzero retry configuration before consulting phpredis getters that may open a connection. It repeats validation before dispatch. The timeout bounds avoid truncation to zero and PHP's signed millisecond poll overflow; actual timing remains platform-dependent. Exclusive use and nonpersistent construction remain caller responsibilities. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. The shared native transport also checks the consumed receive-byte delta against the canonical RESP integer frame length: phpredis can otherwise return an integer from a line truncated before CRLF. This assumes a dedicated connection to a trusted Redis server; it is not validation of arbitrary malicious RESP bytes. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
 
 ## Contract
 
@@ -51,7 +52,7 @@ Use one authoritative, non-evicting Redis primary for the entire coordination do
 
 ## Installation and verification
 
-Composer installs the compatible 2.x release of Componenta Lock.
+The adapter requires Componenta Lock ^2.0 and Componenta Redis ^1.0; these are provisional unpublished dependencies on this integration branch. The CI path fixtures verify exact source revisions. No release is published.
 
 ```sh
 composer require componenta/lock-redis
@@ -59,13 +60,16 @@ composer require componenta/lock-redis
 
 Run the development checks in a checkout with `composer install`, `composer test`, `composer test:pest`, and `composer analyse`.
 
-A native runner needs no vendor directory; point it at the actual core source:
+A native runner needs no vendor directory; provide all three actual dependency source directories:
 
 ```sh
-COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/run.php
-COMPONENTA_LOCK_SRC=/path/to/lock/src php tests/fork.php
+export COMPONENTA_LOCK_SRC=/path/to/lock/src
+export COMPONENTA_CLOCK_SRC=/path/to/clock/src
+export COMPONENTA_REDIS_SRC=/path/to/redis/src
+php tests/run.php
+php tests/fork.php
 python3 tools/run-lua-model.py # system Lua 5.4 shared library, not Redis
-COMPONENTA_LOCK_SRC=/path/to/lock/src php -n tests/transport-model.php # isolated driver double
+php tests/transport-model.php # isolated external-driver subclass; real phpredis extension required
 ```
 
 Real integration tests require phpredis 6.1+ (6.x) and a disposable local Redis instance. For example, start a dedicated container on loopback (never use a production instance):
@@ -87,7 +91,9 @@ The CI AOF recovery regression uses a separate disposable instance with `appendo
 
 ## Mutation and load diagnostics
 
-The [mutation audit](https://github.com/componenta/lock-redis/actions/runs/47893911128) detected 205/214 generated PHP AST mutants (95.79% strict score) and all 20 targeted Lua faults, with no unclassified errors or timeouts. All nine surviving PHP mutants remain in the denominator. The targeted Lua set is not exhaustive mutation coverage. The separate [load diagnostic](https://github.com/componenta/lock-redis/actions/runs/47877769706) measured 60,000 successful loopback lease operations and validated 6,400 mixed-mode critical sections with 16 clients. Reproduce in a disposable local environment using the development Composer root and `composer test:mutation-audit` (requires Xdebug, Redis server executable and Lua 5.4) or `LOCK_REDIS_TEST_PORT=16379 php benchmarks/latency.php` and `php benchmarks/stress.php` with the same test port. The latest full integration matrix reports 16 Pest tests, 135 assertions and 150/161 PHP lines (93.17%) in its coverage job. See the verification record for actual configurations, latency results and limitations.
+The shared Redis migration passed [22 Pest tests / 166 assertions, all six integration jobs](https://github.com/componenta/lock-redis/actions/runs/48967259058), [all three driver jobs](https://github.com/componenta/lock-redis/actions/runs/48967259065), [115/120 PHP mutants (95.83%) and 20/20 targeted Lua faults](https://github.com/componenta/lock-redis/actions/runs/48967259075), and [60,000 measured operations / 6,400 stress critical sections](https://github.com/componenta/lock-redis/actions/runs/48967259073). The remaining Lock adapter source achieved 105/111 executable lines (94.59%). This coverage and mutation scope excludes the extracted transport; it cannot be compared directly to the earlier combined scope. The historical results below remain revision-specific.
+
+The [mutation audit](https://github.com/componenta/lock-redis/actions/runs/47893911128) detected 205/214 generated PHP AST mutants (95.79% strict score) and all 20 targeted Lua faults, with no unclassified errors or timeouts. All nine surviving PHP mutants remain in the denominator. The targeted Lua set is not exhaustive mutation coverage. The separate [load diagnostic](https://github.com/componenta/lock-redis/actions/runs/47877769706) measured 60,000 successful loopback lease operations and validated 6,400 mixed-mode critical sections with 16 clients. Reproduce in a disposable local environment using the development Composer root and `composer test:mutation-audit` (requires Xdebug, Redis server executable and Lua 5.4) or `LOCK_REDIS_TEST_PORT=16379 php benchmarks/latency.php` and `php benchmarks/stress.php` with the same test port. The historical full integration matrix reported 16 Pest tests, 135 assertions and 150/161 PHP lines (93.17%) before extracting the transport. See the verification record for actual configurations, latency results and limitations.
 
 To reproduce partial response faults on a disposable loopback instance, use `LOCK_REDIS_TEST_PORT=16379 php tests/redis-network.php partial-close` and `LOCK_REDIS_TEST_PORT=16379 php tests/redis-network.php partial-timeout`. These tests forward a genuine success integer without CRLF and then either close the socket or hold it open beyond the read timeout.
 
@@ -99,4 +105,4 @@ The latest [core compatibility rerun](https://github.com/componenta/lock-redis/a
 
 The unification branch delegates byte-level key validation to `Componenta\Lock\LockKey::validate()` from the next Lock core API (`^2.0`, provisional). Redis-specific namespace and TTL limits are unchanged. All CI jobs use the exact unpublished core revision `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` via a local Composer path fixture. No development repository is committed in the production manifest and no release is published.
 
-The Lock ^2.0 dependency is provisional and unpublished. CI installs exact Lock `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` and Clock `728700c39c9524abb3e13b954aab1b21bdd35151` fixtures, with Clock required transitively by Lock. Standalone source-mode diagnostics require both `COMPONENTA_LOCK_SRC` and `COMPONENTA_CLOCK_SRC`. The real Redis lease implementation and its Lua operations are unchanged.
+The Lock ^2.0 dependency is provisional and unpublished. CI installs exact Lock `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` and Clock `728700c39c9524abb3e13b954aab1b21bdd35151` fixtures, with Clock required transitively by Lock. Standalone source-mode diagnostics require `COMPONENTA_LOCK_SRC`, `COMPONENTA_CLOCK_SRC` and `COMPONENTA_REDIS_SRC`. The Lua implementation and stored lease data format are unchanged. The shared Redis executor and keyspace replace the local transport and key construction.

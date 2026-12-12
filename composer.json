@@ -17,7 +17,7 @@
         "phpstan/phpstan": "^2.1"
     },
     "suggest": {
-        "ext-redis": "phpredis >=6.1 <7.0, compatible with the selected PHP runtime, is required for PhpRedisExecutor."
+        "ext-redis": "Optional shared componenta/redis PhpRedisExecutor requires phpredis >=6.1 <7.0 on a compatible PHP runtime."
     },
     "autoload": {
         "psr-4": {

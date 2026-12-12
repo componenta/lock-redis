@@ -183,3 +183,21 @@ The exact unpublished Lock `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e` and Clock 
 ## Shared Clock fixture alignment
 
 The candidate Redis-version, driver-compatibility, load and mutation matrices pin Clock `728700c39c9524abb3e13b954aab1b21bdd35151` instead of `b0ca06ebc4af660e70e533ab1a8528a4d7e50cb9` to exercise shared raw-reading validation and the integer fast path. The exact-source guards include MonotonicReading and MonotonicClock. The Lock core revision, native Redis implementation, Lua behavior, test cases and mutation settings are unchanged. Historical verification results remain attached to their original revisions. Acceptance requires a successful new CI run; no release is authorized.
+
+## Shared Redis transport integration — 2026-12-12
+
+Candidate branch: refactor/unify-redis-transport, based on unified Lock/Clock revision 1bb40a0. The dependency componenta/redis ^1.0 is provisional; all CI jobs install and compare the exact source at 144fb985fa9409315061ca03ce3fbfbad48415b9 using a disposable Composer path fixture. Existing Lock and Clock fixture revisions are unchanged. No production path repositories, compatibility aliases or duplicate transport implementations remain in the candidate.
+
+RedisLeaseManager consumes the shared RedisScriptExecutorInterface and RedisScript with reserved-error recovery disabled. RedisKeyspace preserves the exact physical key format. The existing Lua file and lease handle implementation are byte-identical to the parent revision. Integer reply validation and all lease/ACL/deployment semantics remain in Lock. Confirmed non-execution maps to LockException; possible mutation failures map to IndeterminateLockException, while failed inspection maps to LockException. The original neutral transport exception is preserved as the previous cause. A read-failure exception unexpectedly raised by a mutating transport is treated conservatively as indeterminate.
+
+| Gate | Observed evidence |
+| --- | --- |
+| TDD RED | [08aff7a / CI](https://github.com/componenta/lock-redis/actions/runs/48967033012): 16 existing Pest cases passed; all 6 new migration cases failed at the old interface type boundary. |
+| TDD GREEN and full integration | [a3cb143 / CI](https://github.com/componenta/lock-redis/actions/runs/48967259058): 6/6 jobs, 22 Pest cases / 166 assertions, PHPStan MAX, fork isolation, ACL, 144 network fault cases, 4 Linux native short-write checks, AOF recovery. |
+| Driver matrix | [CI](https://github.com/componenta/lock-redis/actions/runs/48967259065): 3/3 exact phpredis releases 6.1.0, 6.2.0 and 6.3.0; 72 additional network fault cases. |
+| Lua model and external-driver model | 100,000 Lua model operations / 101,080 comparisons, 10 transport-model scenarios. The latter uses a subclass double of the real installed extension; it is not evidence about real Redis. Real-server regressions are separately run. |
+| Adapter executable PHP lines | 105/111 (94.59%), RedisLease 36/36, manager 69/75; scope excludes shared transport and Lua. |
+| Mutation | [CI](https://github.com/componenta/lock-redis/actions/runs/48967259075): 115/120 generated PHP mutants detected (95.83%), 5 survived; 20/20 named Lua mutants detected. No timeouts or unclassified errors. |
+| Load | [CI](https://github.com/componenta/lock-redis/actions/runs/48967259073): 60,000 measured operations, 12,657–12,924 ops/s across three profiles, 16 clients and 6,400 critical sections (no incompatible overlap or lost updates). No controlled before/after performance comparison. |
+
+The migration does not remove existing domain regression checks. Transport-specific diagnostics were adapted to the common contract, including the native external-driver subclass model, and remain in this consumer as regression evidence for the pinned dependency. The mutation and coverage scope now excludes the extracted transport; its own mutation audit remains a gate in componenta/redis. No independent sub-agent review was performed. No stable dependency release, merge to main or migration of other consumers has been performed. Existing primary-only limitations remain in force.
