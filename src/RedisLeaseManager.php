@@ -47,12 +47,18 @@ final class RedisLeaseManager implements LeaseManagerInterface
             throw new LockException('Cannot identify the current process.');
         }
         $this->pid = $pid;
-        $script = @file_get_contents(dirname(__DIR__) . '/resources/lease.lua');
-        if ($script === false || $script === '') {
+        static $script = null;
+        $this->script = $script ??= self::loadScript();
+        $this->keyspace = new RedisKeyspace('componenta:lock:v1:' . $namespace);
+    }
+
+    private static function loadScript(): RedisScript
+    {
+        $source = @file_get_contents(dirname(__DIR__) . '/resources/lease.lua');
+        if ($source === false || $source === '') {
             throw new LockException('Cannot load the Redis lease script.');
         }
-        $this->script = new RedisScript($script);
-        $this->keyspace = new RedisKeyspace('componenta:lock:v1:' . $namespace);
+        return new RedisScript($source);
     }
 
     public function tryAcquireLease(string $key, int $ttlMilliseconds, LockMode $mode = LockMode::Exclusive): ?LeaseInterface

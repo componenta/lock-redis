@@ -36,6 +36,10 @@ if ($lease !== null) {
 
 The caller supplies credentials/TLS/selected database where necessary. Do not share, pool, reconfigure or reuse this connection for other commands, pipelines, transactions or subscription mode while the executor is live. Configure connection and read timeouts in the finite range 0.001–2,147,482 seconds and zero command retries. The shared executor rejects disconnected clients, non-atomic modes and nonzero retry configuration before consulting phpredis getters that may open a connection. It repeats validation before dispatch. The timeout bounds avoid truncation to zero and PHP's signed millisecond poll overflow; actual timing remains platform-dependent. Exclusive use and nonpersistent construction remain caller responsibilities. It uses raw `EVAL` (no client key prefix or serialization transformations) and never retries or follows redirects. The shared native transport also checks the consumed receive-byte delta against the canonical RESP integer frame length: phpredis can otherwise return an integer from a line truncated before CRLF. This assumes a dedicated connection to a trusted Redis server; it is not validation of arbitrary malicious RESP bytes. A failed or malformed transport response makes that executor unusable; discard it and its dedicated connection. Connection timeouts are not a hard end-to-end deadline. Construct new clients/managers after fork; close live connections before forking. Concurrent fibers and asynchronous signal-handler interference are unsupported. No network socket, authentication or TLS implementation is duplicated.
 
+After the first successful load, managers in the same PHP execution reuse the
+packaged Lua script. Restart long-running workers when deploying a new package
+version; constructing another manager in the same execution does not reload it.
+
 ### Using Predis
 
 With `predis/predis:^3.8` installed, supply the shared `PredisExecutor` through

@@ -304,3 +304,143 @@ found no blocker in fixture ownership, cleanup, dataset directions or CI
 placement. This closes an integration evidence gap; it is not a production
 bug fix or a historical RED/GREEN claim. The consumer's existing native fault,
 driver, load and custom mutation profiles retain their separate scopes.
+
+## Shared lease script construction — 2026-12-13
+
+The baseline is `b771c570772e3c8e1cef310fff79c0e7bc2cef11`. Each manager
+previously read the same 4,224-byte packaged Lua file and allocated its own
+RedisScript. RedisScript is a final readonly value containing only the source
+string and the reserved-error flag; it contains no connection, namespace,
+PID, ownership token, callback or mutable nested object.
+
+RedisLeaseManager now retains one lazily loaded script in a constructor-local
+static. A private typed loadScript() method preserves the existing source-read
+validation and LockException. PHP-width, namespace and PID checks still run
+before consulting the cache. Executor, keyspace, PID and busy state remain
+per manager. The script's reservesTransportErrors flag remains false; the
+Rate Limiter's stronger reservation promise was not copied into Lock.
+Lua bytes, stored keys, public signatures, lease transitions, dependencies,
+tests, workflow and thresholds are unchanged.
+
+After the first successful load, managers in the same PHP execution reuse
+those bytes. Updating the package requires restarting long-running workers;
+creating another manager does not reload the file. Ordinary PHP request state
+is not a shared cross-request cache. One script remains after the managers
+are released. A failed initial load leaves the cache uninitialized so a later
+construction can retry; this failure-path conclusion comes from source review,
+not a newly executed missing-file diagnostic. The English and Russian usage
+guides state the worker restart requirement.
+
+### Existing contract acceptance
+
+The existing baseline and final candidate used PHP 8.5.13, Pest 4.7.8,
+PHPUnit 12.5.33, PHPStan 2.4.0 and Composer 2.11.2. The initially missing local
+vendor environment was reconstructed from existing tools without installing
+or updating package versions. The actual dependency sources were compared
+against all Git blobs: Lock core `bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e`
+(18 files), Clock `728700c39c9524abb3e13b954aab1b21bdd35151` (29 files), and
+Redis `5b6419b56e24c0f20a1b9b9a358cb052ba431882` (20 files). Explicit source
+bindings prevented the tools' own Composer environment from choosing another
+Componenta revision.
+
+| Existing check | Baseline | Final candidate |
+| --- | --- | --- |
+| Pest | 26 passed / 199 assertions, no skips | 26 passed / 199 assertions, no skips |
+| Portable contracts | 16 cases / zero failures | 16 cases / zero failures |
+| Fork isolation | Six PASS groups | Six PASS groups |
+| PHPStan MAX | No errors | No errors |
+| Composer validate --strict | Passed | Passed |
+
+Portable cases also run through Pest and are not added as unique tests.
+All 31 selected source/test/resource/manifest/workflow hashes were stable
+during each accepted gate. Only RedisLeaseManager differs from baseline in
+that set. The exact final manager SHA256 is
+`7781980a6e65a7711b0aa2bf46a683b69b919270872137a4068674a3d3cd49d2`.
+The local PHP currently lacks ext-redis, so the existing mixed Predis/native
+profile was not run or counted locally; the published candidate requires its
+ordinary PHP/server and supported-driver CI matrices.
+
+An initial cache prototype passed the behavior suites but failed PHPStan's
+assign.propertyType rule because its local static was inferred as mixed at
+the property assignment. The final typed loader and null-coalescing assignment
+resolve that finding without suppressions or added runtime type guards. The
+five existing commands were repeated after that concrete correction and
+passed. This is a behavior-preserving optimization with a passing baseline,
+not a production bug-fix RED/GREEN claim. No new behavior test or seam was
+introduced.
+
+### Constructor and retained-allocation measurement
+
+The [portable benchmark](../benchmarks/README.md) runs baseline and candidate
+source snapshots in separate fresh PHP processes, with the same exact
+dependency environment. It rejects preloaded adapter symbols and prevents
+Composer fallback after an absent or incomplete selected-source mapping.
+Only the external executor is replaced; it throws if construction attempts
+an operation. Manager, keyspace and script implementations remain real.
+
+The first harness attempt stopped before construction because the dependency
+bootstrap reused the worker's prefix variable. Requiring that bootstrap inside
+a static closure fixes the scope collision. That setup failure produced no
+accepted performance sample. After the subsequent production typing correction,
+the exact final source was remeasured rather than reusing prototype numbers.
+
+The accepted comparison uses nine alternating pairs, 5,000 measured
+constructions per profile per revision, and 100 unmeasured constructions after
+the first manager. Both revision order and profile order alternate. PHP 8.5.13
+CLI is 64-bit, with OPcache CLI, JIT, PCOV and Xdebug modes disabled. Namespace
+strings are prepared outside timing; validation and per-manager keyspace
+creation remain inside it. Batch means include reassignment/destruction of
+the preceding manager; destruction of the final one is outside the timer.
+
+| Final candidate constructor timing | Baseline | Candidate |
+| --- | --- | --- |
+| Default namespace, repeated construction | 2,188.361 ns | 278.8722 ns |
+| Sixteen prepared namespaces, repeated construction | 2,233.6566 ns | 299.8032 ns |
+| First manager, default namespace | 57,115 ns | 47,691 ns |
+| First manager, prepared namespace | 49,504 ns | 43,525 ns |
+
+First-manager values are medians of first observations, not batch means. Class
+definitions and inputs were loaded first, and source hashing had read the Lua
+file; the operating-system file cache was not flushed. These observations do
+not establish cold disk/startup or application request improvement. The
+accepted gain concerns repeated manager construction, not EVAL, acquire,
+inspection, renewal, release or network throughput. Existing callers usually
+construct one manager and reuse it, so they may see no practical benefit.
+
+| Retained managers, allocation delta after definitions including warmup and retaining array | Baseline default | Candidate default | Baseline prepared | Candidate prepared |
+| --- | --- | --- | --- | --- |
+| 1 | 9,352 B | 9,760 B | 9,368 B | 9,776 B |
+| 64 | 554,792 B | 34,064 B | 555,816 B | 35,088 B |
+| 256 | 2,220,584 B | 111,632 B | 2,224,680 B | 115,728 B |
+| 512 | 4,444,712 B | 218,128 B | 4,452,904 B | 226,320 B |
+
+These deltas start after definitions, executor, namespace strings and
+provenance metadata are loaded; that setup is excluded. The default one-manager
+sample starts at 1,851,376 PHP allocation bytes for baseline and 1,853,136 for
+candidate, a separate 1,760-byte difference whose setup components were not
+isolated. The single-manager retained delta then increases by 408 bytes;
+this is not the complete process or package overhead. After releasing up to 256
+managers, measured residual allocations are 496 bytes before and 9,176 bytes
+after the change, a fixed difference of 8,680 bytes. At 512 both variants have
+an additional 8,192-byte residual; its origin was not isolated. These are
+memory_get_usage(false) observations, not RSS or proof of leak freedom.
+
+The [compact result record](evidence/constructor-comparison-2026-12-13.json)
+preserves every raw timing and memory result, execution order, source/resource
+hash, benchmark hash, fixture pin and runtime setting without repeating the
+same definition metadata for each subprocess. The full process report SHA256
+is `5e91d0e5017353a7f2a48153bb82122f9866f8d6c7965419b8a4431716088f9d`.
+Measured and accepted production bytes match; no source/resource changed
+during the comparison. No time-based assertion or new performance threshold
+was added.
+
+PHP Pro, Pest Testing, the verified original TDD snapshot and Design Software
+Interfaces guided the contract and verification. Ordinary independent reviews
+covered the cache ownership/lifetime and benchmark method; these are not an
+external certification. The prior exact baseline's
+[PHP/server matrix](https://github.com/componenta/lock-redis/actions/runs/48994464431),
+[driver matrix](https://github.com/componenta/lock-redis/actions/runs/48994464434)
+and [mutation audit](https://github.com/componenta/lock-redis/actions/runs/48994464425)
+passed, with 117/122 detected PHP mutants and 20/20 named Lua faults. Those
+are baseline results; the changed source needs its own CI result. No merge to
+main or release is performed.

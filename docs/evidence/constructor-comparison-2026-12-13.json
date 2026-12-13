@@ -1,0 +1,811 @@
+{
+  "date": "2026-12-13",
+  "baseline_commit": "b771c570772e3c8e1cef310fff79c0e7bc2cef11",
+  "candidate_definition": "Only src/RedisLeaseManager.php changes: a private typed loadScript(): RedisScript and one lazy local static value after existing validation/PID acquisition. Its SHA256 matches the measured and accepted source bytes.",
+  "scope": "CLI manager construction and retained PHP allocations only; not Redis operation latency, throughput, RSS or a production speed guarantee",
+  "measurement_definitions": {
+    "first_definition": "First manager in a fresh PHP process after class definitions, executor and namespace inputs are loaded; OS file cache is not flushed",
+    "profiles": {
+      "default": "Omit namespace argument",
+      "prepared": "Cycle 16 namespace strings prepared before timing"
+    },
+    "warm_definition": "100 unmeasured constructions after first; measured batches include assignment/destruction of the preceding manager, with final destruction outside timing",
+    "memory_definition": "One discarded warmup, then retained managers; records warmup retention, increments, total including warmup and allocations after release; includes the retaining PHP array"
+  },
+  "rounds": 9,
+  "iterations_per_profile_batch": 5000,
+  "runtime": {
+    "php": "8.5.13",
+    "php_binary": "/workspace/scratch/e43d98823d3e/runtime/php-root/usr/bin/php8.5",
+    "sapi": "cli",
+    "integer_bytes": 8,
+    "zts": false,
+    "opcache_version": "8.5.13",
+    "opcache_enable_cli": "0",
+    "jit": "",
+    "jit_buffer_size": "0",
+    "pcov_version": "1.0.12",
+    "pcov_enabled": "0",
+    "xdebug_version": "3.5.3",
+    "xdebug_mode": "",
+    "xdebug_mode_environment": "off",
+    "memory_limit": "512M"
+  },
+  "source_sha256_before": {
+    "baseline": {
+      "src/Internal/RedisLease.php": "37d019a61cf6945c2cd636ba01fb6e4a6f31d8f6769e6b1c092398f4b7fef0ba",
+      "src/RedisLeaseManager.php": "4542edf1600bba0b4b4d29670e150b1afaed7e7cc805fa12f8081eac2dba31e2",
+      "resources/lease.lua": "e491a21600a2f5b5abaa6379d537ea52044ee7af4c226b042caef244a858ebe7"
+    },
+    "candidate": {
+      "src/Internal/RedisLease.php": "37d019a61cf6945c2cd636ba01fb6e4a6f31d8f6769e6b1c092398f4b7fef0ba",
+      "src/RedisLeaseManager.php": "7781980a6e65a7711b0aa2bf46a683b69b919270872137a4068674a3d3cd49d2",
+      "resources/lease.lua": "e491a21600a2f5b5abaa6379d537ea52044ee7af4c226b042caef244a858ebe7"
+    }
+  },
+  "source_sha256_after": {
+    "baseline": {
+      "src/Internal/RedisLease.php": "37d019a61cf6945c2cd636ba01fb6e4a6f31d8f6769e6b1c092398f4b7fef0ba",
+      "src/RedisLeaseManager.php": "4542edf1600bba0b4b4d29670e150b1afaed7e7cc805fa12f8081eac2dba31e2",
+      "resources/lease.lua": "e491a21600a2f5b5abaa6379d537ea52044ee7af4c226b042caef244a858ebe7"
+    },
+    "candidate": {
+      "src/Internal/RedisLease.php": "37d019a61cf6945c2cd636ba01fb6e4a6f31d8f6769e6b1c092398f4b7fef0ba",
+      "src/RedisLeaseManager.php": "7781980a6e65a7711b0aa2bf46a683b69b919270872137a4068674a3d3cd49d2",
+      "resources/lease.lua": "e491a21600a2f5b5abaa6379d537ea52044ee7af4c226b042caef244a858ebe7"
+    }
+  },
+  "benchmark_sha256": {
+    "constructor-sample.php": "90debb481eb220e607917d897c4d448b5ac59279701b94918fd0b34cf2744429",
+    "compare-construction.py": "f5801acdd4f4c2b5db9f2c313446962d92514bfa8bdab1b33c47add06dd8a18d"
+  },
+  "fixture_pins": {
+    "componenta/lock": "bc2a5a90995fcc4bd04f8ad759f7697c7d15fa8e",
+    "componenta/clock": "728700c39c9524abb3e13b954aab1b21bdd35151",
+    "componenta/redis": "5b6419b56e24c0f20a1b9b9a358cb052ba431882"
+  },
+  "summary": {
+    "default": {
+      "first_construction_median_ns": {
+        "baseline": 57115,
+        "candidate": 47691
+      },
+      "warm_median_batch_mean_ns": {
+        "baseline": 2188.361,
+        "candidate": 278.8722
+      },
+      "warm_paired_candidate_over_baseline": [
+        0.12895886618282085,
+        0.1331431521939754,
+        0.16258800615648492,
+        0.10432456731154165,
+        0.12940288605090863,
+        0.11789766480744257,
+        0.12169070825151793,
+        0.1219063623345346,
+        0.1188053067078012
+      ]
+    },
+    "prepared": {
+      "first_construction_median_ns": {
+        "baseline": 49504,
+        "candidate": 43525
+      },
+      "warm_median_batch_mean_ns": {
+        "baseline": 2233.6566,
+        "candidate": 299.8032
+      },
+      "warm_paired_candidate_over_baseline": [
+        0.13862876757700762,
+        0.13242295167484563,
+        0.15109825060614573,
+        0.13022478883141042,
+        0.14208977050713165,
+        0.12322953110145177,
+        0.1252227932459939,
+        0.14693948714022276,
+        0.1364349021328944
+      ]
+    }
+  },
+  "timing_pairs": [
+    {
+      "pair": 1,
+      "source_order": [
+        "baseline",
+        "candidate"
+      ],
+      "profile_order": [
+        "default",
+        "prepared"
+      ],
+      "results": {
+        "default": {
+          "baseline": {
+            "first_construction_ns": 72518,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10593595,
+            "ns_per_instance": 2118.719
+          },
+          "candidate": {
+            "first_construction_ns": 105938,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1366138,
+            "ns_per_instance": 273.2276
+          }
+        },
+        "prepared": {
+          "baseline": {
+            "first_construction_ns": 46049,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11225318,
+            "ns_per_instance": 2245.0636
+          },
+          "candidate": {
+            "first_construction_ns": 72528,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1556152,
+            "ns_per_instance": 311.2304
+          }
+        }
+      }
+    },
+    {
+      "pair": 2,
+      "source_order": [
+        "candidate",
+        "baseline"
+      ],
+      "profile_order": [
+        "prepared",
+        "default"
+      ],
+      "results": {
+        "prepared": {
+          "candidate": {
+            "first_construction_ns": 37015,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1478937,
+            "ns_per_instance": 295.7874
+          },
+          "baseline": {
+            "first_construction_ns": 38358,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11168283,
+            "ns_per_instance": 2233.6566
+          }
+        },
+        "default": {
+          "candidate": {
+            "first_construction_ns": 41912,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1424675,
+            "ns_per_instance": 284.935
+          },
+          "baseline": {
+            "first_construction_ns": 32378,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10700325,
+            "ns_per_instance": 2140.065
+          }
+        }
+      }
+    },
+    {
+      "pair": 3,
+      "source_order": [
+        "baseline",
+        "candidate"
+      ],
+      "profile_order": [
+        "default",
+        "prepared"
+      ],
+      "results": {
+        "default": {
+          "baseline": {
+            "first_construction_ns": 37716,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10865291,
+            "ns_per_instance": 2173.0582
+          },
+          "candidate": {
+            "first_construction_ns": 69534,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1766566,
+            "ns_per_instance": 353.3132
+          }
+        },
+        "prepared": {
+          "baseline": {
+            "first_construction_ns": 97826,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10600586,
+            "ns_per_instance": 2120.1172
+          },
+          "candidate": {
+            "first_construction_ns": 43525,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1601730,
+            "ns_per_instance": 320.346
+          }
+        }
+      }
+    },
+    {
+      "pair": 4,
+      "source_order": [
+        "candidate",
+        "baseline"
+      ],
+      "profile_order": [
+        "prepared",
+        "default"
+      ],
+      "results": {
+        "prepared": {
+          "candidate": {
+            "first_construction_ns": 74801,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1490053,
+            "ns_per_instance": 298.0106
+          },
+          "baseline": {
+            "first_construction_ns": 83385,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11442161,
+            "ns_per_instance": 2288.4322
+          }
+        },
+        "default": {
+          "candidate": {
+            "first_construction_ns": 85077,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1280831,
+            "ns_per_instance": 256.1662
+          },
+          "baseline": {
+            "first_construction_ns": 74802,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 12277367,
+            "ns_per_instance": 2455.4734
+          }
+        }
+      }
+    },
+    {
+      "pair": 5,
+      "source_order": [
+        "baseline",
+        "candidate"
+      ],
+      "profile_order": [
+        "default",
+        "prepared"
+      ],
+      "results": {
+        "default": {
+          "baseline": {
+            "first_construction_ns": 75532,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10775347,
+            "ns_per_instance": 2155.0694
+          },
+          "candidate": {
+            "first_construction_ns": 68462,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1394361,
+            "ns_per_instance": 278.8722
+          }
+        },
+        "prepared": {
+          "baseline": {
+            "first_construction_ns": 37716,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10793233,
+            "ns_per_instance": 2158.6466
+          },
+          "candidate": {
+            "first_construction_ns": 38687,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1533608,
+            "ns_per_instance": 306.7216
+          }
+        }
+      }
+    },
+    {
+      "pair": 6,
+      "source_order": [
+        "candidate",
+        "baseline"
+      ],
+      "profile_order": [
+        "prepared",
+        "default"
+      ],
+      "results": {
+        "prepared": {
+          "candidate": {
+            "first_construction_ns": 35513,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1429693,
+            "ns_per_instance": 285.9386
+          },
+          "baseline": {
+            "first_construction_ns": 64726,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11601870,
+            "ns_per_instance": 2320.374
+          }
+        },
+        "default": {
+          "candidate": {
+            "first_construction_ns": 36775,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1305638,
+            "ns_per_instance": 261.1276
+          },
+          "baseline": {
+            "first_construction_ns": 69344,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11074333,
+            "ns_per_instance": 2214.8666
+          }
+        }
+      }
+    },
+    {
+      "pair": 7,
+      "source_order": [
+        "baseline",
+        "candidate"
+      ],
+      "profile_order": [
+        "default",
+        "prepared"
+      ],
+      "results": {
+        "default": {
+          "baseline": {
+            "first_construction_ns": 40270,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10941805,
+            "ns_per_instance": 2188.361
+          },
+          "candidate": {
+            "first_construction_ns": 43364,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1331516,
+            "ns_per_instance": 266.3032
+          }
+        },
+        "prepared": {
+          "baseline": {
+            "first_construction_ns": 58638,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11740706,
+            "ns_per_instance": 2348.1412
+          },
+          "candidate": {
+            "first_construction_ns": 39098,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1470204,
+            "ns_per_instance": 294.0408
+          }
+        }
+      }
+    },
+    {
+      "pair": 8,
+      "source_order": [
+        "candidate",
+        "baseline"
+      ],
+      "profile_order": [
+        "prepared",
+        "default"
+      ],
+      "results": {
+        "prepared": {
+          "candidate": {
+            "first_construction_ns": 45238,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1627423,
+            "ns_per_instance": 325.4846
+          },
+          "baseline": {
+            "first_construction_ns": 49504,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11075464,
+            "ns_per_instance": 2215.0928
+          }
+        },
+        "default": {
+          "candidate": {
+            "first_construction_ns": 45428,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1582471,
+            "ns_per_instance": 316.4942
+          },
+          "baseline": {
+            "first_construction_ns": 57115,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 12981037,
+            "ns_per_instance": 2596.2074
+          }
+        }
+      }
+    },
+    {
+      "pair": 9,
+      "source_order": [
+        "baseline",
+        "candidate"
+      ],
+      "profile_order": [
+        "default",
+        "prepared"
+      ],
+      "results": {
+        "default": {
+          "baseline": {
+            "first_construction_ns": 55743,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 11841466,
+            "ns_per_instance": 2368.2932
+          },
+          "candidate": {
+            "first_construction_ns": 47691,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1406829,
+            "ns_per_instance": 281.3658
+          }
+        },
+        "prepared": {
+          "baseline": {
+            "first_construction_ns": 49343,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 10987042,
+            "ns_per_instance": 2197.4084
+          },
+          "candidate": {
+            "first_construction_ns": 74952,
+            "warmup_constructions_after_first": 100,
+            "iterations": 5000,
+            "elapsed_ns": 1499016,
+            "ns_per_instance": 299.8032
+          }
+        }
+      }
+    }
+  ],
+  "memory": {
+    "1": {
+      "default": {
+        "baseline": {
+          "retained_managers": 1,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 8856,
+          "retained_total_including_warmup_bytes": 9352,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851376,
+            "after_warmup": 1851872,
+            "retained": 1860728,
+            "after_release": 1851872
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "candidate": {
+          "retained_managers": 1,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 584,
+          "retained_total_including_warmup_bytes": 9760,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853136,
+            "after_warmup": 1862312,
+            "retained": 1862896,
+            "after_release": 1862312
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      },
+      "prepared": {
+        "baseline": {
+          "retained_managers": 1,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 8872,
+          "retained_total_including_warmup_bytes": 9368,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851384,
+            "after_warmup": 1851880,
+            "retained": 1860752,
+            "after_release": 1851880
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "candidate": {
+          "retained_managers": 1,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 600,
+          "retained_total_including_warmup_bytes": 9776,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853144,
+            "after_warmup": 1862320,
+            "retained": 1862920,
+            "after_release": 1862320
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      }
+    },
+    "64": {
+      "default": {
+        "candidate": {
+          "retained_managers": 64,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 24888,
+          "retained_total_including_warmup_bytes": 34064,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853136,
+            "after_warmup": 1862312,
+            "retained": 1887200,
+            "after_release": 1862312
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "baseline": {
+          "retained_managers": 64,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 554296,
+          "retained_total_including_warmup_bytes": 554792,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851376,
+            "after_warmup": 1851872,
+            "retained": 2406168,
+            "after_release": 1851872
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      },
+      "prepared": {
+        "candidate": {
+          "retained_managers": 64,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 25912,
+          "retained_total_including_warmup_bytes": 35088,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853144,
+            "after_warmup": 1862320,
+            "retained": 1888232,
+            "after_release": 1862320
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "baseline": {
+          "retained_managers": 64,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 555320,
+          "retained_total_including_warmup_bytes": 555816,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851384,
+            "after_warmup": 1851880,
+            "retained": 2407200,
+            "after_release": 1851880
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      }
+    },
+    "256": {
+      "default": {
+        "baseline": {
+          "retained_managers": 256,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 2220088,
+          "retained_total_including_warmup_bytes": 2220584,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851376,
+            "after_warmup": 1851872,
+            "retained": 4071960,
+            "after_release": 1851872
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "candidate": {
+          "retained_managers": 256,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 102456,
+          "retained_total_including_warmup_bytes": 111632,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853136,
+            "after_warmup": 1862312,
+            "retained": 1964768,
+            "after_release": 1862312
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      },
+      "prepared": {
+        "baseline": {
+          "retained_managers": 256,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 2224184,
+          "retained_total_including_warmup_bytes": 2224680,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 496,
+          "absolute_php_allocations": {
+            "initial": 1851384,
+            "after_warmup": 1851880,
+            "retained": 4076064,
+            "after_release": 1851880
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "candidate": {
+          "retained_managers": 256,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 106552,
+          "retained_total_including_warmup_bytes": 115728,
+          "after_release_increment_bytes": 0,
+          "after_release_total_including_warmup_bytes": 9176,
+          "absolute_php_allocations": {
+            "initial": 1853144,
+            "after_warmup": 1862320,
+            "retained": 1968872,
+            "after_release": 1862320
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      }
+    },
+    "512": {
+      "default": {
+        "candidate": {
+          "retained_managers": 512,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 208952,
+          "retained_total_including_warmup_bytes": 218128,
+          "after_release_increment_bytes": 8192,
+          "after_release_total_including_warmup_bytes": 17368,
+          "absolute_php_allocations": {
+            "initial": 1853136,
+            "after_warmup": 1862312,
+            "retained": 2071264,
+            "after_release": 1870504
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "baseline": {
+          "retained_managers": 512,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 4444216,
+          "retained_total_including_warmup_bytes": 4444712,
+          "after_release_increment_bytes": 8192,
+          "after_release_total_including_warmup_bytes": 8688,
+          "absolute_php_allocations": {
+            "initial": 1851376,
+            "after_warmup": 1851872,
+            "retained": 6296088,
+            "after_release": 1860064
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      },
+      "prepared": {
+        "candidate": {
+          "retained_managers": 512,
+          "warmup_retained_bytes": 9176,
+          "retained_increment_bytes": 217144,
+          "retained_total_including_warmup_bytes": 226320,
+          "after_release_increment_bytes": 8192,
+          "after_release_total_including_warmup_bytes": 17368,
+          "absolute_php_allocations": {
+            "initial": 1853144,
+            "after_warmup": 1862320,
+            "retained": 2079464,
+            "after_release": 1870512
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        },
+        "baseline": {
+          "retained_managers": 512,
+          "warmup_retained_bytes": 496,
+          "retained_increment_bytes": 4452408,
+          "retained_total_including_warmup_bytes": 4452904,
+          "after_release_increment_bytes": 8192,
+          "after_release_total_including_warmup_bytes": 8688,
+          "absolute_php_allocations": {
+            "initial": 1851384,
+            "after_warmup": 1851880,
+            "retained": 6304288,
+            "after_release": 1860072
+          },
+          "memory_metric": "memory_get_usage(false); not RSS"
+        }
+      }
+    }
+  },
+  "raw_process_report_sha256": "5e91d0e5017353a7f2a48153bb82122f9866f8d6c7965419b8a4431716088f9d",
+  "first_attempt": {
+    "stage": "benchmark bootstrap before first construction",
+    "exit_code": 1,
+    "message": "Selected adapter source is incomplete for Componenta\\Redis\\RedisKeyspace.",
+    "cause": "Composer bootstrap required in worker file scope reused $prefix; custom source bindings left the Redis prefix in that variable.",
+    "correction": "Require the dependency autoloader inside a static closure so caller source-map variables are not overwritten.",
+    "production_change": false,
+    "performance_samples_accepted": 0,
+    "note": "Harness setup failure, not a production behavior RED or a measured performance result."
+  },
+  "limits": [
+    "First-construction measurements follow loaded definitions and source hashing with an unflushed OS file cache. Their observed medians do not establish cold disk/startup or production request improvement.",
+    "Warm timing includes reassignment and preceding-manager destruction. The operating-system file cache was not flushed.",
+    "PHP allocations include the retaining array and warmup retention. They are not RSS or proof of leak freedom.",
+    "Typical callers reuse one manager. No lease operation latency, Redis EVAL, network or throughput improvement is established.",
+    "The accepted full report verifies shared loaded-definition hashes and exact source maps before/after; this compact record preserves every timing and memory result without repeating per-process definition metadata.",
+    "The initial harness setup failure preceded construction and yielded no accepted performance sample; this is not a production RED."
+  ],
+  "candidate_correction": {
+    "previous_source_sha256": "75413ee279d80f5b41480679159310b2260042faf1ba8f46209172c2e5c6bdef",
+    "finding": "PHPStan MAX assign.propertyType: local static was inferred as mixed at assignment to the RedisScript property.",
+    "correction": "Typed private loadScript(): RedisScript and lazy null-coalescing assignment resolve PHPStan assign.propertyType without suppressions or runtime guards.",
+    "previous_benchmark": "The earlier prototype sample is not the final candidate result. Final source was remeasured with the same nine-pair, 5000-per-profile protocol after the concrete correction.",
+    "focused_static_analysis_after_correction": "PHPStan MAX: No errors; full existing gates are recorded separately."
+  },
+  "memory_baseline_scope": "All reported memory deltas start after loading definitions, executor, namespace strings and provenance metadata. That setup is excluded; raw absolute PHP allocation readings are retained. The one-manager default initial allocation differs by 1760 bytes between revisions, with setup components not isolated. The retained delta difference of 408 bytes is not total process or package overhead."
+}
