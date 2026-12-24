@@ -13,7 +13,7 @@
         "componenta/clock": "^2.1",
         "ext-redis": "^6.1",
         "infection/infection": "^0.35.14",
-        "pestphp/pest": "^4.0",
+        "pestphp/pest": "^4.0 || ^5.5",
         "phpstan/phpstan": "^2.1",
         "predis/predis": "^3.8"
     },
@@ -46,7 +46,8 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.0.x-dev"
+            "dev-main": "2.0.x-dev",
+            "dev-dev": "2.0.x-dev"
         }
     }
 }
